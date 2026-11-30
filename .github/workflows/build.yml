@@ -14,6 +14,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y python3 python3-pip git wget
+          # (LibHakkun's stdlib-19.1.0-3 release is gone; -2 has the same file name)
+          sed -i 's#stdlib-19.1.0-3#stdlib-19.1.0-2#' sys/tools/setup_libcxx_prepackaged.py
           make -j32 setup
           wget https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
