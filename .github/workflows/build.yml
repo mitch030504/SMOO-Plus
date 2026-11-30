@@ -20,6 +20,8 @@ jobs:
           # This is `make setup` with that one download replaced.)
           gh release download stdlib-19.1.0-2 -R fruityloops1/LibHakkun -p 'stdlib-19.1.0_clang_19.1.7.tar.xz'
           tar -xf stdlib-19.1.0_clang_19.1.7.tar.xz && rm stdlib-19.1.0_clang_19.1.7.tar.xz
+          # (-2's libc.a still has abort.o, which LibHakkun defines itself (Libcxx.cpp): duplicate symbol at the link)
+          ar d lib/std/libc.a abort.o
           python sys/tools/setup_sail.py
           wget https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
