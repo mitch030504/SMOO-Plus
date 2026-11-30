@@ -11,12 +11,16 @@ jobs:
         with:
           submodules: recursive
       - name: Set up dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get update
           sudo apt-get install -y python3 python3-pip git wget
-          # (LibHakkun's stdlib-19.1.0-3 release is gone; -2 has the same file name)
-          sed -i 's#stdlib-19.1.0-3#stdlib-19.1.0-2#' sys/tools/setup_libcxx_prepackaged.py
-          make -j32 setup
+          # (LibHakkun's stdlib-19.1.0-3 release is gone and -2's plain download URL answers 404; the API serves it.
+          # This is `make setup` with that one download replaced.)
+          gh release download stdlib-19.1.0-2 -R fruityloops1/LibHakkun -p 'stdlib-19.1.0_clang_19.1.7.tar.xz'
+          tar -xf stdlib-19.1.0_clang_19.1.7.tar.xz && rm stdlib-19.1.0_clang_19.1.7.tar.xz
+          python sys/tools/setup_sail.py
           wget https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
           sudo ./llvm.sh 20
