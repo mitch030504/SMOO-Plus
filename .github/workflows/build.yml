@@ -4,7 +4,7 @@ on: [workflow_dispatch, push, pull_request]
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # (llvm.sh has no LLVM 20 for newer Ubuntu)
     steps:
       - name: Checkout
         uses: actions/checkout@v3
