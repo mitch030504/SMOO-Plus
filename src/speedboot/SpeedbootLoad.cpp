@@ -76,9 +76,11 @@ const char* SpeedbootLoad::getStageName() const {
     }
 
     // Try next stage name
-    sead::SafeString name = GameDataFunction::getNextStageName(mSequence->mGameDataHolderAccessor);
-    if (!name.isEmpty())
-        return name.cstr();
+    // getNextStageName is NULL on a save with no next stage (a first boot: GameDataFile::initializeData empties it);
+    // a SafeString made from NULL reads address 0 in isEmpty(). Check it first, as 0.6.0-pre did.
+    const char* name = GameDataFunction::getNextStageName(mSequence->mGameDataHolderAccessor);
+    if (name && name[0] != '\0')
+        return name;
 
     // Fallback to current stage
     return GameDataFunction::getCurrentStageName(mSequence->mGameDataHolderAccessor);
