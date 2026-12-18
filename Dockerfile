@@ -32,15 +32,15 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Install devkitPro
-RUN ln -s /proc/self/mounts /etc/mtab \
+RUN ln -sf /proc/self/mounts /etc/mtab \
     && mkdir -p /devkitpro/ \
     && wget https://apt.devkitpro.org/devkitpro-pub.gpg -O /tmp/devkitpro-pub.gpg \
     && gpg --dearmor < /tmp/devkitpro-pub.gpg > /devkitpro/pub.gpg \
     && echo "deb [signed-by=/devkitpro/pub.gpg] https://apt.devkitpro.org stable main" > /etc/apt/sources.list.d/devkitpro.list \
     && apt-get update \
     && apt-get install -y devkitpro-pacman \
-    && yes | dkp-pacman -Syu \
-    && yes | dkp-pacman -S switch-dev \
+    && dkp-pacman -Syu --noconfirm \
+    && dkp-pacman -S switch-dev --noconfirm \
     && rm /tmp/devkitpro-pub.gpg
 
 # Set environment variables

@@ -248,14 +248,7 @@ bool Client::startConnection() {
                     maxPuppets = initPacket->maxPlayers - 1;
                     mPuppetHolder->resizeHolder(maxPuppets);
 
-                    if (al::isStartWithString(initPacket->ServerVersion, "SMOO+")) {
-                        sInstance->mIsAllowReconnect = true;
-                    } else {
-                        sInstance->mIsAllowReconnect = false;
-                    }
-
-                    setServerVersion(initPacket->ServerVersion);
-                    Logger::log("Server version: %s\n", initPacket->ServerVersion);
+                    sInstance->mIsAllowReconnect = true;
 
                     waitingForInitPacket = false;
                 }
@@ -514,13 +507,7 @@ void Client::readFunc() {
                 Logger::log("Server Max Player Size: %d\n", initPacket->maxPlayers);
                 maxPuppets = initPacket->maxPlayers - 1;
                 mPuppetHolder->resizeHolder(maxPuppets);
-                if (al::isStartWithString(initPacket->ServerVersion, "SMOO+")) {
-                    sInstance->mIsAllowReconnect = true;
-                } else {
-                    sInstance->mIsAllowReconnect = false;
-                }
-                setServerVersion(initPacket->ServerVersion);
-                Logger::log("Server version: ", initPacket->ServerVersion);
+                sInstance->mIsAllowReconnect = true;
                 break;
             }
             default:
