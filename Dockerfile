@@ -39,8 +39,8 @@ RUN ln -sf /proc/self/mounts /etc/mtab \
     && echo "deb [signed-by=/devkitpro/pub.gpg] https://apt.devkitpro.org stable main" > /etc/apt/sources.list.d/devkitpro.list \
     && apt-get update \
     && apt-get install -y devkitpro-pacman \
-    && dkp-pacman -Syu --noconfirm \
-    && dkp-pacman -S switch-dev --noconfirm \
+    && yes | dkp-pacman -Syu \
+    && yes | dkp-pacman -S switch-dev \
     && rm /tmp/devkitpro-pub.gpg
 
 # Set environment variables
