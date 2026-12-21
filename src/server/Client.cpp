@@ -507,6 +507,7 @@ void Client::applyEvent(Packet* packet) {
             resetPuppetInfo(info);
         mConnectCount = 0;
         mShouldStopRumble = true;
+        queueCostumePacket();  // (now that we know what the server supports)
         break;
     case PacketType::PLAYERINF:
         updatePlayerInfo(static_cast<PlayerInf*>(packet));
@@ -532,10 +533,7 @@ void Client::applyEvent(Packet* packet) {
         lastPlayerInfPacket.mUserID = mUserID;
         mSocket->queuePacket(new (gHeap) PlayerInf(lastPlayerInfPacket));
 
-        if (!lastCostumeInfPacket.bodyModel.isEmpty()) {
-            lastCostumeInfPacket.mUserID = mUserID;
-            mSocket->queuePacket(new (gHeap) CostumeInf(lastCostumeInfPacket));
-        }
+        queueCostumePacket();
 
         if (GameModeManager::instance()->isActive())
             GameModeManager::instance()->getMode<GameModeBase>()->sendState();
@@ -809,12 +807,24 @@ void Client::sendCostumeInfPacket(const char* body, const char* cap) {
         return;
     }
 
-    auto packet = new (gHeap) CostumeInf;
-    packet->bodyModel = body;
-    packet->capModel = cap;
-    packet->mUserID = sInstance->mUserID;
-    sInstance->lastCostumeInfPacket = *packet;
-    sInstance->mSocket->queuePacket(packet);
+    sInstance->lastCostumeInfPacket.bodyModel = body;
+    sInstance->lastCostumeInfPacket.capModel = cap;
+    sInstance->queueCostumePacket();
+}
+
+void Client::queueCostumePacket() {
+    if (lastCostumeInfPacket.bodyModel.isEmpty())
+        return;
+
+    auto packet = new (gHeap) CostumeInf(lastCostumeInfPacket);
+    packet->mUserID = mUserID;
+    if (!isServerFeature(Handshake::FEATURE_GAME_141)) {
+        if (isCostume141(packet->bodyModel.cstr()))
+            packet->bodyModel = "Mario";
+        if (isCostume141(packet->capModel.cstr()))
+            packet->capModel = "Mario";
+    }
+    mSocket->queuePacket(packet);
 }
 
 /**

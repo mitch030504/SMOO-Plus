@@ -20,6 +20,13 @@ __attribute__((used)) static const char* costumeNames[] = {
     "MarioShopman",    "MarioSnowSuit",     "MarioSpaceSuit",    "MarioSuit",         "MarioSwimwear",
     "MarioTailCoat",   "MarioTuxedo",       "MarioUnderwear"};
 
+// What game 1.4.1 adds: only sent to servers that know it (see Handshake.h)
+__attribute__((used)) static const char* costumeNames141[] = {
+    "MarioArmorWestern", "MarioBandman", "MarioBatter",    "MarioConductor", "MarioDot3d",
+    "MarioHariet",       "MarioRacer",   "MarioRango",     "MarioSanta",     "MarioSatellite",
+    "MarioSpewart",      "MarioSunshine", "MarioTopper",   "MarioZombie"};
+bool isCostume141(const char* costumeName);
+
 struct HackActorName {
     const char* className;
     const char* hackName;

@@ -2,31 +2,32 @@
 
 #include "hk/util/Algorithm.h"
 
+#include "al/Library/Base/StringUtil.h"
+#include "al/Library/File/FileUtil.h"
 #include "al/Library/Math/MathUtil.h"
 
-bool isInCostumeList(const char* costumeName) {
-    for (size_t i = 0; i < sizeof(costumeNames) / sizeof(costumeNames[0]); i++) {
-        if (al::isEqualString(costumeNames[i], costumeName)) {
+bool isCostume141(const char* costumeName) {
+    for (const char* name : costumeNames141)
+        if (al::isEqualString(name, costumeName))
             return true;
-        }
-    }
     return false;
 }
 
+// Another player's outfit: one we know, whose files this game version has ("%sCap" for caps: some outfits have none)
+static const char* checkCostume(const char* costumeName, const char* fileFormat) {
+    bool isKnown = isCostume141(costumeName);
+    for (const char* name : costumeNames)
+        isKnown |= al::isEqualString(name, costumeName);
+
+    return isKnown && al::isExistFile(al::StringTmp<0x80>(fileFormat, costumeName).cstr()) ? costumeName : "Mario";
+}
+
 const char* tryGetPuppetCapName(PuppetInfo* info) {
-    if (!info->costumeHead.isEmpty() && isInCostumeList(info->costumeHead.cstr())) {
-        return info->costumeHead.cstr();
-    } else {
-        return "Mario";
-    }
+    return checkCostume(info->costumeHead.cstr(), "ObjectData/%sCap.szs");
 }
 
 const char* tryGetPuppetBodyName(PuppetInfo* info) {
-    if (!info->costumeBody.isEmpty() && isInCostumeList(info->costumeBody.cstr())) {
-        return info->costumeBody.cstr();
-    } else {
-        return "Mario";
-    }
+    return checkCostume(info->costumeBody.cstr(), "ObjectData/%s.szs");
 }
 
 const char* tryConvertName(const char* className) {

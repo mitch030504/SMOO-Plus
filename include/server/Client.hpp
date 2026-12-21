@@ -80,6 +80,7 @@ public:
     // Full, or we are banned: no reconnecting until the player asks for it
     static bool isRefused() { return sInstance && sInstance->mIsRefused; }
     // Without the server saying so, it is a 1.0.0 one
+    void queueCostumePacket();
     static bool isServerFeature(Handshake::Feature feature) {
         return isSocketActive() && sInstance->mServerFeatures & feature;
     }
