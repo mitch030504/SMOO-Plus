@@ -18,7 +18,7 @@ struct ShineCollect : public Packet {
         PacketReader reader(this, data.data(), data.size());
 
         reader.read(shineId);
-        reader.read(isGrand);
+        reader.readOptional(isGrand);
 
         reader.finalize();
     }

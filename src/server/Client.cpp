@@ -10,11 +10,13 @@
 #include "sead/prim/seadSafeString.h"
 
 #include "al/Library/Base/StringUtil.h"
+#include "al/Library/File/FileUtil.h"
 #include "al/Library/Layout/LayoutActionFunction.h"
 #include "al/Library/Layout/LayoutActorUtil.h"
 #include "al/Library/LiveActor/ActorActionFunction.h"
 #include "al/Library/LiveActor/ActorFlagFunction.h"
 #include "al/Library/LiveActor/ActorPoseUtil.h"
+#include "al/Library/Math/MathUtil.h"
 #include "al/Library/Memory/HeapUtil.h"
 #include "al/Library/Play/Layout/SimpleLayoutAppearWaitEnd.h"
 #include "al/Library/Yaml/ByamlIter.h"
@@ -39,6 +41,7 @@
 #include "game/Util/AchievementUtil.h"
 #include "game/Util/ActorDimensionKeeper.h"
 
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <experimental/memory>
@@ -52,6 +55,7 @@
 #include "logger.hpp"
 #include "main.hpp"
 #include "packets/Packet.h"
+#include "server/gamemode/GameModeManager.hpp"
 #include "server/SocketClient.hpp"
 
 SEAD_SINGLETON_DISPOSER_IMPL(Client)
@@ -69,7 +73,7 @@ Client::Client() {
 
     mSocket = new SocketClient();
 
-    mPuppetHolder = new PuppetHolder(maxPuppets);
+    mPuppetHolder = new PuppetHolder(MAXPUPINDEX);
 
     for (size_t i = 0; i < MAXPUPINDEX; i++) {
         mPuppetInfoArr[i] = new PuppetInfo();
@@ -88,10 +92,6 @@ Client::Client() {
     mCoinCollectArray.allocBuffer(100, gHeap);
 
     mCoinCollect2DArray.allocBuffer(25, gHeap);
-
-    mPendingCoinCollectCount = 0;
-
-    mPendingCheckpointCount = 0;
 
     nn::account::GetLastOpenedUser(&mUserID);
 
@@ -160,6 +160,7 @@ bool Client::startThread() {
 }
 
 void Client::restartConnection() {
+    sInstance->mIsRefused = false;
     sInstance->mSocket->setSocketClientState(SocketClient::SocketClientState::RESET);
 }
 
@@ -173,6 +174,8 @@ void Client::restartConnection() {
 bool Client::startConnection() {
     sead::ScopedCurrentHeapSetter setter(gHeap);
     bool isNeedSave = false;
+
+    mServerFeatures = 0;  // nothing carries over from the last server
 
     if (mServerIP.isEmpty()) {
         mKeyboard->setHeaderText("IP Address");
@@ -212,14 +215,8 @@ bool Client::startConnection() {
 
             if (curPacket) {
                 if (curPacket->mType == PacketType::CLIENTINIT) {
-                    InitPacket* initPacket = static_cast<InitPacket*>(curPacket);
-
-                    hk::diag::logLine("Server Max Player Size: %d", initPacket->maxPlayers);
-
-                    maxPuppets = initPacket->maxPlayers - 1;
-                    mPuppetHolder->resizeHolder(maxPuppets);
-
-                    delete curPacket;
+                    mIsConnectionActive = applyInitPacket(*static_cast<InitPacket*>(curPacket));
+                    queueEvent(curPacket);
                     break;
                 }
 
@@ -233,6 +230,24 @@ bool Client::startConnection() {
     }
 
     return mIsConnectionActive;
+}
+
+/**
+ * @brief Takes over the server's limits and features. The puppets follow with the event (resetPuppetInfo).
+ * @return false if there is no place for us
+ */
+bool Client::applyInitPacket(const InitPacket& packet) {
+    hk::diag::logLine("Server Max Player Size: %d", packet.maxPlayers);
+
+    mServerFeatures = Handshake::isMarked(packet.hello) ? packet.features : 0;
+
+    if (packet.maxPlayers <= 1) {
+        refuse();
+        return false;
+    }
+
+    maxPuppets = al::clamp(packet.maxPlayers - 1, 1, MAXPUPINDEX);
+    return true;
 }
 
 /**
@@ -353,11 +368,12 @@ void Client::readFunc() {
 
     hk::diag::logLine("Starting Client read thread");
 
-    if (mConnectStatus)
+    if (mConnectStatus) {
+        al::setPaneString(mConnectStatus, "TxtSave", u"Connecting to Server.", 0);
+        al::setPaneString(mConnectStatus, "TxtSaveSh", u"Connecting to Server.", 0);
         mConnectStatus->appear();
-
-    if (mConnectStatus)
         al::startAction(mConnectStatus, "Loop", "Loop");
+    }
 
     if (!startConnection()) {
         hk::diag::logLine("Failed to Connect to Server.");
@@ -379,76 +395,11 @@ void Client::readFunc() {
         auto curPacket = mSocket->tryGetPacket();
 
         if (curPacket) {
-            switch (curPacket->mType) {
-            case PacketType::PLAYERINF:
-                updatePlayerInfo(dynamic_cast<PlayerInf*>(curPacket));
-                break;
-            case PacketType::GAMEINF:
-                updateGameInfo(dynamic_cast<GameInf*>(curPacket));
-                break;
-            case PacketType::HACKCAPINF:
-                updateHackCapInfo(dynamic_cast<HackCapInf*>(curPacket));
-                break;
-            case PacketType::PLAYERCON: {
-                updatePlayerConnect(dynamic_cast<PlayerConnect*>(curPacket));
+            if (curPacket->mType == PacketType::CLIENTINIT &&
+                !applyInitPacket(*static_cast<InitPacket*>(curPacket)))
+                mIsConnectionActive = false;
 
-                if (lastGameInfPacket != emptyGameInfPacket) {
-                    lastGameInfPacket.mUserID = mUserID;
-                    mSocket->send(new (gHeap) GameInf(lastGameInfPacket));
-                }
-
-                lastPlayerInfPacket.mUserID = mUserID;
-                mSocket->send(new (gHeap) PlayerInf(lastPlayerInfPacket));
-
-                if (!lastCostumeInfPacket.bodyModel.isEmpty()) {
-                    lastCostumeInfPacket.mUserID = mUserID;
-                    mSocket->send(new (gHeap) CostumeInf(lastCostumeInfPacket));
-                }
-
-                // lastCaptureInfPacket.mUserID = mUserID;
-                // mSocket->send(&lastCaptureInfPacket);
-
-                break;
-            }
-            case PacketType::COSTUMEINF:
-                updateCostumeInfo(dynamic_cast<CostumeInf*>(curPacket));
-                break;
-            case PacketType::SHINECOLL:
-                updateShineInfo(dynamic_cast<ShineCollect*>(curPacket));
-                break;
-            case PacketType::PLAYERDC:
-                curPacket->mUserID.print("Received Player Disconnect!");
-                disconnectPlayer(dynamic_cast<PlayerDC*>(curPacket));
-                break;
-            case PacketType::CHANGESTAGE:
-                sendToStage(dynamic_cast<ChangeStagePacket*>(curPacket));
-                break;
-            case PacketType::COINCOLLECTCOLL:
-                updateCoinCollects(dynamic_cast<CoinCollectCollect*>(curPacket));
-                break;
-            case PacketType::CHECKPOINTGET:
-                updateCheckpoints(dynamic_cast<CheckpointGet*>(curPacket));
-                break;
-            case PacketType::MOONROCKHIT:
-                updateMoonRocks(dynamic_cast<MoonRockHit*>(curPacket));
-                break;
-            case PacketType::GAMESTART:
-                PlayerEventLog::addEvent(curPacket->mUserID, PlayerEventLog::START, "");
-                break;
-            case PacketType::CLIENTINIT: {
-                InitPacket* initPacket = dynamic_cast<InitPacket*>(curPacket);
-                hk::diag::logLine("Server Max Player Size: %d", initPacket->maxPlayers);
-                maxPuppets = initPacket->maxPlayers - 1;
-                mPuppetHolder->resizeHolder(maxPuppets);
-
-                break;
-            }
-            default:
-                hk::diag::logLine("Discarding Unknown Packet Type.");
-                break;
-            }
-
-            delete curPacket;
+            queueEvent(curPacket);
         } else {
             hk::diag::logLine("SocketClient::tryGetPacket() returned nullptr! Errno: 0x%x",
                               mSocket->mSockErrno);
@@ -456,8 +407,219 @@ void Client::readFunc() {
         }
     }
 
+    auto* reset = new InitPacket;  // nobody is connected any more
+    reset->mType = PacketType::CLIENTINIT;
+    queueEvent(reset);
+
     mSocket->signalReset();
     hk::diag::logLine("Client Read Thread ending.");
+}
+
+namespace {
+class SpinLock {
+public:
+    SpinLock(std::atomic_flag& flag) : mFlag(flag) {
+        while (mFlag.test_and_set(std::memory_order_acquire))
+            nn::os::YieldThread();
+    }
+    ~SpinLock() { mFlag.clear(std::memory_order_release); }
+
+private:
+    std::atomic_flag& mFlag;
+};
+
+// By its bits: -ffast-math removes comparisons with NaN and infinity
+bool isInRange(f32 value, f32 max) {
+    return (std::bit_cast<u32>(value) & 0x7FFFFFFF) <= std::bit_cast<u32>(max);
+}
+
+bool isValidPos(const sead::Vector3f& pos) {
+    return isInRange(pos.x, 1000000.f) && isInRange(pos.y, 1000000.f) && isInRange(pos.z, 1000000.f);
+}
+
+bool isValidRot(const sead::Quatf& rot) {
+    return isInRange(rot.x, 1.1f) && isInRange(rot.y, 1.1f) && isInRange(rot.z, 1.1f) &&
+           isInRange(rot.w, 1.1f) &&
+           rot.x * rot.x + rot.y * rot.y + rot.z * rot.z + rot.w * rot.w > 0.1f;
+}
+}  // namespace
+
+/**
+ * @brief Hands a packet to the game thread. Of a player's position and cap only the latest is kept, so that
+ *        loading screens don't pile them up.
+ */
+void Client::queueEvent(Packet* packet) {
+    Packet* unused = nullptr;
+    {
+        SpinLock lock(mEventLock);
+
+        Packet* prev = nullptr;
+        Packet* old = nullptr;
+        if (packet->mType == PacketType::PLAYERINF || packet->mType == PacketType::HACKCAPINF) {
+            for (old = mEventHead; old; prev = old, old = old->mNext) {
+                if (old->mType == packet->mType && old->mUserID == packet->mUserID)
+                    break;
+            }
+        }
+
+        if (old) {
+            packet->mNext = old->mNext;
+            (prev ? prev->mNext : mEventHead) = packet;
+            if (mEventTail == old)
+                mEventTail = packet;
+            unused = old;
+        } else if (mEventCount < sMaxEvents) {
+            packet->mNext = nullptr;
+            (mEventTail ? mEventTail->mNext : mEventHead) = packet;
+            mEventTail = packet;
+            mEventCount++;
+        } else {
+            unused = packet;
+        }
+    }
+
+    if (unused == packet)
+        hk::diag::logLine("Event list is full, dropping a packet of type %hd", packet->mType);
+    delete unused;
+}
+
+void Client::applyEvents() {
+    Packet* packet;
+    {
+        SpinLock lock(mEventLock);
+        packet = mEventHead;
+        mEventHead = mEventTail = nullptr;
+        mEventCount = 0;
+    }
+
+    while (packet) {
+        Packet* next = packet->mNext;
+        applyEvent(packet);
+        delete packet;
+        packet = next;
+    }
+}
+
+void Client::applyEvent(Packet* packet) {
+    switch (packet->mType) {
+    case PacketType::CLIENTINIT:
+        for (PuppetInfo* info : mPuppetInfoArr)
+            resetPuppetInfo(info);
+        mConnectCount = 0;
+        mShouldStopRumble = true;
+        break;
+    case PacketType::PLAYERINF:
+        updatePlayerInfo(static_cast<PlayerInf*>(packet));
+        break;
+    case PacketType::GAMEINF:
+        updateGameInfo(static_cast<GameInf*>(packet));
+        break;
+    case PacketType::HACKCAPINF:
+        updateHackCapInfo(static_cast<HackCapInf*>(packet));
+        break;
+    case PacketType::TAGINF:
+        updateTagInfo(static_cast<TagInf*>(packet));
+        break;
+    case PacketType::PLAYERCON: {
+        updatePlayerConnect(static_cast<PlayerConnect*>(packet));
+
+        // Tell the new player about us
+        if (lastGameInfPacket != emptyGameInfPacket) {
+            lastGameInfPacket.mUserID = mUserID;
+            mSocket->queuePacket(new (gHeap) GameInf(lastGameInfPacket));
+        }
+
+        lastPlayerInfPacket.mUserID = mUserID;
+        mSocket->queuePacket(new (gHeap) PlayerInf(lastPlayerInfPacket));
+
+        if (!lastCostumeInfPacket.bodyModel.isEmpty()) {
+            lastCostumeInfPacket.mUserID = mUserID;
+            mSocket->queuePacket(new (gHeap) CostumeInf(lastCostumeInfPacket));
+        }
+
+        if (GameModeManager::instance()->isActive())
+            GameModeManager::instance()->getMode<GameModeBase>()->sendState();
+        break;
+    }
+    case PacketType::COSTUMEINF:
+        updateCostumeInfo(static_cast<CostumeInf*>(packet));
+        break;
+    case PacketType::SHINECOLL:
+        updateShineInfo(static_cast<ShineCollect*>(packet));
+        break;
+    case PacketType::PLAYERDC:
+        disconnectPlayer(static_cast<PlayerDC*>(packet));
+        break;
+    case PacketType::CHANGESTAGE:
+        sendToStage(static_cast<ChangeStagePacket*>(packet));
+        break;
+    case PacketType::COINCOLLECTCOLL:
+        updateCoinCollects(static_cast<CoinCollectCollect*>(packet));
+        break;
+    case PacketType::CHECKPOINTGET:
+        updateCheckpoints(static_cast<CheckpointGet*>(packet));
+        break;
+    case PacketType::MOONROCKHIT:
+        updateMoonRocks(static_cast<MoonRockHit*>(packet));
+        break;
+    case PacketType::GAMESTART:
+        PlayerEventLog::addEvent(packet->mUserID, PlayerEventLog::START, "");
+        break;
+    default:
+        break;
+    }
+}
+
+/**
+ * @brief Marks a slot as free, without anything of the player who had it.
+ */
+void Client::resetPuppetInfo(PuppetInfo* info) {
+    info->isConnected = false;
+    info->isInSameStage = false;
+    info->scenarioNo = -1;
+    info->stageName.clear();
+    info->gameMode = -1;
+    info->isCapThrow = false;
+
+    info->isIt = false;
+    info->seconds = 0;
+    info->minutes = 0;
+    info->freezeTagScore = 0;
+    info->isFreezeTagRunner = true;
+    info->isFreezeTagFreeze = false;
+    info->isFreezeTagFallenOff = false;
+}
+
+/**
+ * @brief The server doesn't want us (it is full, or we are banned): leave, and don't try again on our own.
+ */
+void Client::refuse() {
+    hk::diag::logLine("The server refused us.");
+    mIsRefused = true;
+    mSocket->signalReset();
+}
+
+void Client::updateRefusedMessage() {
+    constexpr s32 cFrames = 5 * 60;
+
+    if (!mIsRefused || !mConnectStatus) {
+        mRefusedMessageFrames = 0;
+        return;
+    }
+
+    // (the read thread closes its own message when it ends)
+    if (mRefusedMessageFrames > cFrames || !isThreadDone())
+        return;
+
+    if (mRefusedMessageFrames == 0) {
+        al::setPaneString(mConnectStatus, "TxtSave", u"Server is full or refused you.", 0);
+        al::setPaneString(mConnectStatus, "TxtSaveSh", u"Server is full or refused you.", 0);
+        mConnectStatus->appear();
+        al::startAction(mConnectStatus, "Loop", "Loop");
+    } else if (mRefusedMessageFrames == cFrames) {
+        mConnectStatus->end();
+    }
+    mRefusedMessageFrames++;
 }
 
 void Client::sendPlayerInfPacket(const PlayerActorBase* playerBase, bool isYukimaru) {
@@ -572,6 +734,11 @@ void Client::sendHackCapInfPacket(const HackCap* hackCap) {
     }
 }
 
+static s8 getWireGameMode() {
+    GameModeManager* manager = GameModeManager::instance();
+    return manager->isActive() ? s8(manager->getGameMode()) + 1 : -1;
+}
+
 /**
  * @brief Sends both stage info and player 2D info to the server.
  * @param player
@@ -596,7 +763,7 @@ void Client::sendGameInfPacket(const PlayerActorHakoniwa* player, GameDataHolder
 
     packet->stageName = GameDataFunction::getCurrentStageName(holder);
 
-    packet->gameMode = -1;
+    packet->gameMode = getWireGameMode();
 
     if (*packet != sInstance->lastGameInfPacket) {
         sInstance->lastGameInfPacket = *packet;
@@ -624,7 +791,7 @@ void Client::sendGameInfPacket(GameDataHolderAccessor holder) {
 
     packet->stageName = GameDataFunction::getCurrentStageName(holder);
 
-    packet->gameMode = -1;
+    packet->gameMode = getWireGameMode();
 
     sInstance->lastGameInfPacket = *packet;
 
@@ -768,6 +935,42 @@ void Client::sendGameStartPacket() {
 }
 
 /**
+ * @brief Sends our state in the current gamemode. What the values mean is up to the mode (TagInf.h).
+ */
+void Client::sendTagInfPacket(u8 type, u8 state, u8 detail, u16 value) {
+    if (!sInstance)
+        return;
+
+    auto packet = new (gHeap) TagInf;
+    packet->mUserID = sInstance->mUserID;
+    packet->type = type;
+    packet->state = state;
+    packet->detail = detail;
+    packet->value = value;
+
+    sInstance->mSocket->queuePacket(packet);
+}
+
+/**
+ * @brief Gives a gamemode packet to the current mode, if it is meant for it.
+ */
+void Client::updateTagInfo(TagInf* packet) {
+    GameModeManager* manager = GameModeManager::instance();
+    auto* mode = manager->getMode<GameModeBase>();
+    if (!mode || !packet->isForMode(s32(manager->getGameMode())))
+        return;
+
+    // Server commands (tag time, tag seeking...) are about ourselves
+    if (packet->mUserID == mUserID) {
+        mode->receiveTag(*packet, nullptr);
+        return;
+    }
+
+    if (PuppetInfo* info = findPuppetInfo(packet->mUserID, false))
+        mode->receiveTag(*packet, info);
+}
+
+/**
  * @brief Updates player info from packet.
  * @param packet
  */
@@ -783,15 +986,11 @@ void Client::updatePlayerInfo(PlayerInf* packet) {
     if (!curInfo->isConnected)
         curInfo->isConnected = true;
 
-    curInfo->playerPos = packet->playerPos;
+    if (isValidPos(packet->playerPos))
+        curInfo->playerPos = packet->playerPos;
 
-    if (abs(packet->playerRot.x) > 0.f || abs(packet->playerRot.y) > 0.f || abs(packet->playerRot.z) > 0.f ||
-        abs(packet->playerRot.w) > 0.f) {
-        if (abs(packet->playerRot.x) <= 1.f || abs(packet->playerRot.y) <= 1.f ||
-            abs(packet->playerRot.z) <= 1.f || abs(packet->playerRot.w) <= 1.f) {
-            curInfo->playerRot = packet->playerRot;
-        }
-    }
+    if (isValidRot(packet->playerRot))
+        curInfo->playerRot = packet->playerRot;
 
     if (packet->actName != PlayerAnims::Type::Unknown) {
         curInfo->curAnimStr = PlayerAnims::FindStr(packet->actName);
@@ -813,13 +1012,13 @@ void Client::updatePlayerInfo(PlayerInf* packet) {
     curInfo->curSubAnim = packet->subActName;
 
     for (size_t i = 0; i < 6; i++) {
-        if (packet->animBlendWeights[i] >= 0.f && packet->animBlendWeights[i] <= 1.f) {
+        if (isInRange(packet->animBlendWeights[i], 1.f) && packet->animBlendWeights[i] >= 0.f) {
             curInfo->blendWeights[i] = packet->animBlendWeights[i];
         }
     }
 
     if (!curInfo->isCapThrow) {
-        curInfo->capPos = packet->playerPos;
+        curInfo->capPos = curInfo->playerPos;
     }
 }
 
@@ -835,9 +1034,15 @@ void Client::updateHackCapInfo(HackCapInf* packet) {
     if (!curInfo)
         return;
 
-    curInfo->capPos = packet->capPos;
-    curInfo->capRot = packet->capJointRot;
-    curInfo->capQuat = packet->capRot;
+    if (isValidPos(packet->capPos))
+        curInfo->capPos = packet->capPos;
+    // (degrees and a skew, not a rotation)
+    const sead::Quatf& joint = packet->capJointRot;
+    if (isInRange(joint.x, 1000000.f) && isInRange(joint.y, 1000000.f) && isInRange(joint.z, 1000000.f) &&
+        isInRange(joint.w, 1000000.f))
+        curInfo->capRot = joint;
+    if (isValidRot(packet->capRot))
+        curInfo->capQuat = packet->capRot;
     curInfo->isCapThrow = packet->isCapVisible;
     curInfo->capAnim = packet->capAnim;
 }
@@ -878,30 +1083,24 @@ void Client::updateCostumeInfo(CostumeInf* packet) {
     curInfo->costumeHead = packet->capModel;
 }
 
-/**
- * @brief Stores shine ID from packet for later processing on the game thread.
- * @param packet
- */
 void Client::updateShineInfo(ShineCollect* packet) {
-    if (!packet)
+    if (packet->shineId < 0 || collectedShineCount >= curCollectedShines.size() ||
+        isShineCollected(packet->shineId))
         return;
 
-    if (collectedShineCount < curCollectedShines.size() - 1) {
-        curCollectedShines[collectedShineCount] = packet->shineId;
-        collectedShineCount++;
-
-        if (packet->shineId >= 2000 && packet->shineId <= 2060) {
-            PlayerEventLog::addEvent(
-                packet->mUserID, PlayerEventLog::SHINE,
-                PlayerEventLog::getAchievementMessage(toadetteMoons[packet->shineId - 2000]));
-            return;
-        }
-
+    const char* message;
+    if (packet->shineId >= 2000 && packet->shineId <= 2060) {
+        message = PlayerEventLog::getAchievementMessage(toadetteMoons[packet->shineId - 2000]);
+    } else {
         GameDataFile::HintInfo* hintInfo =
             CustomGameDataFunction::getHintInfoByUniqueID(mHolder, packet->shineId);
-        PlayerEventLog::addEvent(packet->mUserID, PlayerEventLog::SHINE,
-                                 PlayerEventLog::getShineMessage(hintInfo->stageName, hintInfo->objId));
+        if (!hintInfo)  // not a moon of this game version
+            return;
+        message = PlayerEventLog::getShineMessage(hintInfo->stageName, hintInfo->objId);
     }
+
+    curCollectedShines[collectedShineCount++] = packet->shineId;
+    PlayerEventLog::addEvent(packet->mUserID, PlayerEventLog::SHINE, message);
 }
 
 /**
@@ -968,6 +1167,12 @@ void Client::sendToStage(ChangeStagePacket* packet) {
     if (!packet)
         return;
 
+    // Servers get rid of full or banned clients with a stage that doesn't exist, which crashes the game
+    if (!al::isExistFile(sead::FormatFixedSafeString<0x80>("StageData/%sMap.szs", packet->changeStage.cstr()))) {
+        refuse();
+        return;
+    }
+
     GameDataHolderWriter accessor(mHolder);
 
     hk::diag::logLine("Sending Player to %s at Entrance %s in Scenario %d", packet->changeStage.cstr(),
@@ -994,11 +1199,7 @@ void Client::disconnectPlayer(PlayerDC* packet) {
         return;
     }
 
-    curInfo->isConnected = false;
-
-    curInfo->scenarioNo = -1;
-    curInfo->stageName.clear();
-    curInfo->isInSameStage = false;
+    resetPuppetInfo(curInfo);
 
     mConnectCount--;
     mShouldStopRumble = true;
@@ -1090,32 +1291,14 @@ PuppetInfo* Client::getLatestInfo() {
 }
 
 PuppetInfo* Client::getPuppetInfo(int idx) {
-    if (sInstance) {
-        PuppetInfo* curInfo = sInstance->mPuppetInfoArr[idx];
-
-        if (!curInfo) {
-            hk::diag::logLine("Attempting to Access Puppet Out of Bounds! Value: %d", idx);
-            return nullptr;
-        }
-
-        return curInfo;
-    } else {
+    if (!sInstance || idx < 0 || idx >= MAXPUPINDEX)
         return nullptr;
-    }
+    return sInstance->mPuppetInfoArr[idx];
 }
 
 void Client::resetCollectedShines() {
     collectedShineCount = 0;
     curCollectedShines.fill(-1);
-}
-
-void Client::removeShine(int shineId) {
-    for (size_t i = 0; i < curCollectedShines.size(); i++) {
-        if (curCollectedShines[i] == shineId) {
-            curCollectedShines[i] = -1;
-            collectedShineCount--;
-        }
-    }
 }
 
 bool Client::isNeedUpdateShines() {
@@ -1147,10 +1330,7 @@ inline constexpr storyShine scenarioSyncList[16] = {
 inline constexpr s32 moonRockScenarios[14] = {4, 4, 5, 5, 4, 4, 4, 8, 4, 4, 8, 4, 4, 3};
 
 void Client::updateMoonRocks(MoonRockHit* packet) {
-    if (!packet)
-        return;
-
-    if (!sInstance)
+    if (packet->worldId < 0 || packet->worldId >= SNumMoonRocks)
         return;
 
     PlayerEventLog::addEvent(packet->mUserID, PlayerEventLog::MOONROCK, worldNames[packet->worldId]);
@@ -1298,8 +1478,6 @@ void Client::updateShines() {
 
 /**
  * @brief Core logic for applying a received coin collect to game state and killing the actor.
- *        Called from updateCoinCollects() when the scene is ready, or from update() when
- *        draining the pending queue.
  *
  * @param placeID placement ID string of the coin collect
  * @param worldID world ID
@@ -1333,38 +1511,11 @@ void Client::applyOneCoinCollect(const char* placeID, int worldID, const char* s
     }
 }
 
-/**
- * @brief Receives a coin collect packet from the read thread.
- *        If the scene is ready, applies immediately. Otherwise queues it for update().
- *
- * @param packet
- */
 void Client::updateCoinCollects(CoinCollectCollect* packet) {
-    if (!packet)
+    if (packet->worldID < 0 || packet->worldID >= hk::util::arraySize(worldNames))
         return;
-
-    if (!sInstance) {
-        return;
-    }
 
     PlayerEventLog::addEvent(packet->mUserID, PlayerEventLog::PURPLE, worldNames[packet->worldID]);
-
-    if (!(sInstance->mCurStageScene && gIsSceneAlive)) {
-        // Scene not ready — queue for later processing in update()
-        if (sInstance->mPendingCoinCollectCount < sMaxPendingCoinCollects) {
-            PendingCoinCollect& pending =
-                sInstance->mPendingCoinCollects[sInstance->mPendingCoinCollectCount++];
-            pending.placeID = packet->placeID;
-            pending.worldID = packet->worldID;
-            pending.stage = packet->stage;
-            hk::diag::logLine("updateCoinCollects: scene not ready, queued (total pending: %d)",
-                              sInstance->mPendingCoinCollectCount);
-        } else {
-            hk::diag::logLine("updateCoinCollects: pending queue full, dropping packet");
-        }
-        return;
-    }
-
     applyOneCoinCollect(packet->placeID.cstr(), packet->worldID, packet->stage.cstr());
 }
 
@@ -1381,10 +1532,6 @@ void Client::getOneCheckpoint(const char* objId) {
         hk::diag::logLine("updateCheckpoints: GameDataFile null, dropping");
         return;
     }
-    if (!sInstance->mCurStageScene || !gIsSceneAlive) {
-        hk::diag::logLine("updateCheckpoints: no scene or scene not alive, dropping");
-    }
-
     al::PlacementId placeId(objId, nullptr, nullptr);
     UniqObjInfo* info = gdf->customSetCheckpointId(&placeId);
     if (info && al::isEqualString(info->getStageName(), sInstance->mStageName.cstr())) {
@@ -1399,79 +1546,34 @@ void Client::getOneCheckpoint(const char* objId) {
     }
 }
 
-/**
- * @brief Receives a checkpoint get packet from the read thread.
- *
- * @param packet
- */
 void Client::updateCheckpoints(CheckpointGet* packet) {
-    if (!packet)
-        return;
-
-    if (!sInstance)
-        return;
-
     PlayerEventLog::addEvent(packet->mUserID, PlayerEventLog::CHECKPOINT,
                              PlayerEventLog::getCheckpointMessage(packet->objId));
-
-    if (!(sInstance->mCurStageScene && gIsSceneAlive)) {
-        if (sInstance->mPendingCheckpointCount < sMaxPendingCheckpoints) {
-            PendingCheckpoint& pending = sInstance->mPendingCheckpoints[sInstance->mPendingCheckpointCount++];
-            pending.objId = packet->objId;
-            hk::diag::logLine("updateCheckpoints: scene not ready, queued (total pending: %d)",
-                              sInstance->mPendingCoinCollectCount);
-        } else {
-            hk::diag::logLine("updateCheckpoints: pending queue full, dropping packet");
-        }
-        return;
-    }
-
     getOneCheckpoint(packet->objId.cstr());
 }
 
 /**
  * @brief Main per-frame update. Runs on the game thread.
- *        Drains any coin collects that arrived before the scene was ready.
  */
 void Client::update() {
-    if (sInstance) {
-        sInstance->mPuppetHolder->update();
+    if (!sInstance)
+        return;
 
-        if (isNeedUpdateShines()) {
-            updateShines();
-        }
+    if (sInstance->mCurStageScene && gIsSceneAlive)
+        sInstance->applyEvents();
 
-        if (sInstance->mCurStageScene && gIsSceneAlive) {
-            // Drain coin collects that arrived while the scene was loading
-            if (sInstance->mPendingCoinCollectCount > 0) {
-                hk::diag::logLine("update: draining %d pending coin collect(s)",
-                                  sInstance->mPendingCoinCollectCount);
-                for (s32 i = 0; i < sInstance->mPendingCoinCollectCount; i++) {
-                    PendingCoinCollect& p = sInstance->mPendingCoinCollects[i];
-                    applyOneCoinCollect(p.placeID.cstr(), p.worldID, p.stage.cstr());
-                }
-                sInstance->mPendingCoinCollectCount = 0;
-            }
+    sInstance->updateRefusedMessage();
+    sInstance->mPuppetHolder->update();
 
-            // Drain checkpoints that arrived while the scene was loading
-            if (sInstance->mPendingCheckpointCount > 0) {
-                hk::diag::logLine("update: draining %d pending checkpoint(s)",
-                                  sInstance->mPendingCheckpointCount);
-                for (s32 i = 0; i < sInstance->mPendingCheckpointCount; i++) {
-                    PendingCheckpoint& c = sInstance->mPendingCheckpoints[i];
-                    getOneCheckpoint(c.objId.cstr());
-                }
-                sInstance->mPendingCheckpointCount = 0;
-            }
-        }
+    if (isNeedUpdateShines())
+        updateShines();
 
-        if (GameDataFunction::isGameClear(Client::instance()->getHolder())) {
-            // Set moon rock scenarios for rocks that were hit prior to the player beating the game
-            for (s32 i = 0; i < SNumMoonRocks; i++) {
-                if (Client::instance()->mPendingMoonRocks[i]) {
-                    Client::instance()->getHolder()->getGameDataFile()->getScenarioNumArr()[i] =
-                        moonRockScenarios[i];
-                }
+    // Moon rocks that others hit before we had beaten the game
+    if (GameDataFunction::isGameClear(sInstance->mHolder)) {
+        for (s32 i = 0; i < SNumMoonRocks; i++) {
+            if (sInstance->mPendingMoonRocks[i]) {
+                sInstance->mHolder->getGameDataFile()->getScenarioNumArr()[i] = moonRockScenarios[i];
+                sInstance->mPendingMoonRocks[i] = false;
             }
         }
     }

@@ -24,7 +24,7 @@ struct GameInf : public Packet {
         reader.read(is2D);
         reader.read(scenarioNo);
         reader.readString(stageName);
-        reader.read(gameMode);
+        reader.readOptional(gameMode);
 
         reader.finalize();
     }
@@ -35,7 +35,7 @@ struct GameInf : public Packet {
     s8 gameMode = -1;
 
     bool operator==(const GameInf& rhs) const {
-        return (is2D == rhs.is2D && scenarioNo == rhs.scenarioNo &&
+        return (is2D == rhs.is2D && scenarioNo == rhs.scenarioNo && gameMode == rhs.gameMode &&
                 al::isEqualString(stageName, rhs.stageName));
     }
 

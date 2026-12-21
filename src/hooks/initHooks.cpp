@@ -21,6 +21,7 @@
 #include "logger.hpp"
 #include "saveManager.h"
 #include "server/Client.hpp"
+#include "server/gamemode/GameModeManager.hpp"
 
 static constexpr int socketPoolSize = 6_MB;
 static constexpr int socketAllocPoolSize = 128_KB;
@@ -45,6 +46,7 @@ HkTrampoline gameSystemInit = [](TrampolineStatic(), GameSystem* gameSystem) -> 
 
     Client::createInstance(gHeap);
     SaveManager::createInstance(gHeap);
+    GameModeManager::createInstance(gHeap);
 
     orig(gameSystem);
 };
@@ -105,6 +107,9 @@ HkTrampoline initActorInitInfoHook = [](TrampolineStatic(), al::ActorInitInfo* i
     // was stage init hook
     gIsSceneAlive = true;
 
+    // Before the puppets: they have an ice block in Freeze Tag
+    GameModeManager::instance()->initScene({initInfo, scene, Client::getPuppetHolder()});
+
     Client::sendGameInfPacket(scene);
 
     for (s32 i = 0; i < (Client::getMaxPlayerCount() - 1); i++) {
@@ -125,7 +130,8 @@ HkTrampoline mountSdCardHook = [](TrampolineStatic(), sead::FileDeviceMgr* fileD
 HkTrampoline createHeap = [](TrampolineStatic(), al::SystemKit* systemKit, sead::Heap* rootHeap) -> void {
     orig(systemKit, rootHeap);
 
-    gHeap = sead::ExpHeap::create(MB(0.5), "SMOOPlusHeap", al::getStationedHeap(), sizeof(void*),
+    // Room for everything a server knows (all moons, regional coins...), which it sends when we join
+    gHeap = sead::ExpHeap::create(MB(1.5), "SMOOPlusHeap", al::getStationedHeap(), sizeof(void*),
                                   sead::Heap::cHeapDirection_Forward, true);
     al::addNamedHeap(gHeap, "SMOOPlusHeap");
 

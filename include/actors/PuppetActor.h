@@ -13,6 +13,8 @@
 #include "puppets/HackModelHolder.hpp"
 #include "puppets/PuppetInfo.h"
 
+class FreezePlayerBlock;
+
 class PuppetActor : public al::LiveActor {
 public:
     PuppetActor(const char* name);
@@ -65,6 +67,7 @@ private:
     bool setCapture(const char* captureName);
 
     void syncPose();
+    void updateGameMode();
 
     PlayerCostumeInfo* mCostumeInfo = nullptr;
     PuppetInfo* mPupInfo = nullptr;
@@ -72,6 +75,7 @@ private:
     PlayerModelHolder* mModelHolder = nullptr;
     HackModelHolder* mCaptures = nullptr;
     NameTag* mNameTag = nullptr;
+    FreezePlayerBlock* mFreezeBlock = nullptr;  // only in Freeze Tag
 
     CaptureTypes::Type mCurCapture = CaptureTypes::Type::Unknown;
 

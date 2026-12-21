@@ -24,6 +24,7 @@ void installSyncHooks();
 void installModMenuHooks();
 void installInitHooks();
 void installQolHooks();
+void installGameModeHooks();
 void installOtherHooks();
 
 void drawMain(al::Sequence* seq);

@@ -36,7 +36,7 @@ protected:
 
     u16 mPort;
     SockState mSockState = SockState::UNINITIALIZED;
-    s32 mSockFd;
+    s32 mSockFd = -1;
 
     int mSockFlags;
 };

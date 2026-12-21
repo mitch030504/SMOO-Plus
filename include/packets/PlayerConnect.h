@@ -3,6 +3,7 @@
 #include "sead/prim/seadSafeString.h"
 
 #include "packets/Packet.h"
+#include "server/Handshake.h"
 
 struct PlayerConnect : public Packet {
     PacketType getType() override { return PacketType::PLAYERCON; }
@@ -28,6 +29,6 @@ struct PlayerConnect : public Packet {
     }
 
     ConnectionTypes conType;
-    u16 maxPlayerCount = USHRT_MAX;
+    u16 maxPlayerCount = Handshake::cClientHello;
     sead::FixedSafeString<COSTUMEBUFSIZE> clientName;
 };

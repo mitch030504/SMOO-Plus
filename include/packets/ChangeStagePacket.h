@@ -26,7 +26,7 @@ struct ChangeStagePacket : public Packet {
         reader.readString(changeID);
         reader.read(scenarioNo);
         reader.read(subScenarioType);
-        reader.read(extraDataFromServer);
+        reader.readOptional(extraDataFromServer);
 
         reader.finalize();
     }

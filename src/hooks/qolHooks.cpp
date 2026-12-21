@@ -45,8 +45,5 @@ void installQolHooks() {
     // disables AppearSwitchTimer's camera switch
     disableAppearSwitchCameraHook.installAtSym<"R_ZN17AppearSwitchTimer4init">();
 
-    // always allow checkpoint warps
-    hk::hook::trampoline([] { return true; }).installAtSym<"_ZNK9MapLayout22isEnableCheckpointWarpEv">();
-
     // hk::hook::a64::assemble<"nop">().installAtMainOffset(0x45c69c);  // Removes Assist Mode Ledge Grabs
 }

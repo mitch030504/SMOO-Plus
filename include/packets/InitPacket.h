@@ -17,9 +17,14 @@ struct InitPacket : public Packet {
         PacketReader reader(this, data.data(), data.size());
 
         reader.read(maxPlayers);
+        reader.readOptional(hello);
+        reader.readOptional(features);
 
         reader.finalize();
     }
 
     u16 maxPlayers = 0;
+    // Only from servers that know Handshake.h
+    u16 hello = 0;
+    u32 features = 0;
 };

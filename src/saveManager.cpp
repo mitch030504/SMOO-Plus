@@ -12,11 +12,18 @@
 
 #include "game/System/GameConfigData.h"
 
+#include <cstdlib>
+#include <cstring>
+
 #include "fsHelper.h"
 #include "layouts/PlayerEventLog.h"
 #include "main.hpp"
 #include "Scene/StageSceneStateModConfig.hpp"
 #include "server/Client.hpp"
+#include "server/freeze/FreezeTagMode.hpp"
+#include "server/gamemode/GameModeFactory.hpp"
+#include "server/gamemode/GameModeManager.hpp"
+#include "server/snh/SardineMode.hpp"
 
 SEAD_SINGLETON_DISPOSER_IMPL(SaveManager)
 
@@ -87,6 +94,11 @@ void SaveManager::write() {
             writer.addBool("Log", log);
             writer.addBool("ShineCount", shineCount);
             writer.addBool("Music", music);
+            writer.addInt("GameMode", GameModeManager::instance()->getNextMode());
+            writer.addInt("FreezeTagRound", FreezeTagMode::sRoundLength);
+            writer.addBool("FreezeTagHost", FreezeTagMode::sIsHostMode);
+            writer.addBool("SardineTether", SardineMode::sIsTether);
+            writer.addBool("SardineTetherSnap", SardineMode::sIsTetherSnap);
             writer.pop();
         }
 
@@ -122,11 +134,47 @@ void SaveManager::write() {
         nn::fs::CreateDirectory(sModFolder);
     FsHelper::writeFileToPath(mBuffer, size, sSettingsPath);
 
+    if (mIsServerChoiceRead) {  // it is in the settings now
+        nn::fs::DeleteFile(sServerChoicePath);
+        mIsServerChoiceRead = false;
+    }
+
     mHeap->destroy();
     mHeap = nullptr;
 }
 
+/**
+ * @brief The server picked in the recomp's own menu ("host|port"). It wins over the saved one, once.
+ */
+void SaveManager::readServerChoice() {
+    if (!FsHelper::isFileExist(sServerChoicePath))
+        return;
+
+    FsHelper::LoadData data = {.path = sServerChoicePath};
+    FsHelper::loadFileFromPath(data);
+
+    char* savePtr = nullptr;
+    const char* host = strtok_r(reinterpret_cast<char*>(data.buffer), "|\r\n", &savePtr);
+    const char* port = strtok_r(nullptr, "|\r\n", &savePtr);
+    const s32 portNum = port ? atoi(port) : 0;
+    if (host && portNum > 0 && portNum < 65536) {
+        Client::setLastUsedIP(host);
+        Client::setLastUsedPort(portNum);
+    }
+    mIsServerChoiceRead = true;
+
+    delete[] data.buffer;
+}
+
 void SaveManager::read(GameConfigData* config) {
+    readSettings(config);
+
+    readServerChoice();
+    if (mIsServerChoiceRead)
+        startThread(config);
+}
+
+void SaveManager::readSettings(GameConfigData* config) {
     if (!FsHelper::isFileExist(sSettingsPath)) {
         nn::fs::CreateDirectory(sModFolder);
         return;
@@ -181,6 +229,15 @@ void SaveManager::read(GameConfigData* config) {
             PlayerEventLog::setShow(log);
         if (al::tryGetByamlBool(&shineCount, smooIter, "ShineCount"))
             StageSceneStateModConfig::setShineCountEnabled(shineCount);
+        s32 value = 0;
+        if (al::tryGetByamlS32(&value, smooIter, "GameMode") && value >= 0 &&
+            value < GameModeFactory::cModeCount)
+            GameModeManager::instance()->setMode(static_cast<GameMode>(value));
+        if (al::tryGetByamlS32(&value, smooIter, "FreezeTagRound") && value >= 1 && value <= 60)
+            FreezeTagMode::sRoundLength = value;
+        al::tryGetByamlBool(&FreezeTagMode::sIsHostMode, smooIter, "FreezeTagHost");
+        al::tryGetByamlBool(&SardineMode::sIsTether, smooIter, "SardineTether");
+        al::tryGetByamlBool(&SardineMode::sIsTetherSnap, smooIter, "SardineTetherSnap");
         if (al::tryGetByamlBool(&music, smooIter, "Music")) {
             if (Client::isMusicDisabled() != !music) {
                 Client::toggleMusicDisabled();

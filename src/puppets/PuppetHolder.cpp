@@ -19,50 +19,6 @@ PuppetHolder::PuppetHolder(int size) {
     }
 }
 
-/**
- * @brief resizes puppet ptr array by creating a new ptr array and storing previous ptrs in it,
- * before freeing the previous array
- *
- * @param size the size of the new ptr array
- * @return returns true if resizing was successful
- */
-bool PuppetHolder::resizeHolder(int size) {
-    if (mPuppetArr.capacity() == size) {
-        hk::diag::logLine("[PuppetHolder] No resize needed, already at capacity %d", size);
-        return true;  // no need to resize if we're already at the same capacity
-    }
-
-    if (!mPuppetArr.isBufferReady()) {
-        bool result = mPuppetArr.tryAllocBuffer(size, gHeap);
-        hk::diag::logLine("[PuppetHolder] Initial buffer allocation %s for size %d",
-                          result ? "succeeded" : "FAILED", size);
-        return result;
-    }
-
-    sead::PtrArray<PuppetActor> newPuppets = sead::PtrArray<PuppetActor>();
-
-    if (newPuppets.tryAllocBuffer(size, gHeap)) {
-        int curPupCount = mPuppetArr.size();
-        int copyCount = (curPupCount > size) ? size : curPupCount;
-
-        hk::diag::logLine("[PuppetHolder] Resizing from %d to %d, copying %d puppets", mPuppetArr.capacity(),
-                          size, copyCount);
-
-        for (int i = 0; i < copyCount; i++) {
-            newPuppets.pushBack(mPuppetArr[i]);
-        }
-
-        mPuppetArr.freeBuffer();
-        mPuppetArr = newPuppets;
-
-        hk::diag::logLine("[PuppetHolder] Resize successful");
-        return true;
-    } else {
-        hk::diag::logLine("[PuppetHolder] ERROR: Failed to allocate new buffer for resize");
-        return false;
-    }
-}
-
 bool PuppetHolder::tryRegisterPuppet(PuppetActor* puppet) {
     if (!mPuppetArr.isFull()) {
         mPuppetArr.pushBack(puppet);

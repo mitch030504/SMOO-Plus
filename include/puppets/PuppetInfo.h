@@ -7,6 +7,8 @@
 
 #include "algorithms/PlayerAnims.h"
 #include "packets/Packet.h"
+#define MAXPUPINDEX 32
+
 struct PuppetInfo {
     // General Puppet Info
     sead::FixedSafeString<0x10>
@@ -15,7 +17,7 @@ struct PuppetInfo {
     nn::account::Uid playerID;
     // Puppet Translation Info
     sead::Vector3f playerPos = sead::Vector3f(0.f, 0.f, 0.f);
-    sead::Quatf playerRot = sead::Quatf(0.f, 0.f, 0.f, 0.f);
+    sead::Quatf playerRot = sead::Quatf(1.f, 0.f, 0.f, 0.f);
     // Puppet Stage Info
     u8 scenarioNo = -1;
     sead::FixedSafeString<0x40> stageName;
@@ -39,7 +41,7 @@ struct PuppetInfo {
     // Puppet Hack Cap Info
     sead::Vector3f capPos = sead::Vector3f(0.f, 0.f, 0.f);
     sead::Quatf capRot = sead::Quatf(0.f, 0.f, 0.f, 0.f);
-    sead::Quatf capQuat = sead::Quatf(0.f, 0.f, 0.f, 1.f);
+    sead::Quatf capQuat = sead::Quatf(1.f, 0.f, 0.f, 0.f);  // (w first)
     sead::FixedSafeString<PACKBUFSIZE> capAnim;
     bool isCapThrow = false;
     bool isHoldThrow = false;

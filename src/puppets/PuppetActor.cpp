@@ -46,7 +46,8 @@
 #include "algorithms/CaptureTypes.h"
 #include "helpers.hpp"
 #include "Scene/StageSceneStateModConfig.hpp"
-#include "server/DeltaTime.hpp"
+#include "server/freeze/FreezePlayerBlock.h"
+#include "server/gamemode/GameModeManager.hpp"
 
 static const char* subActorNames[] = {
     "顔",    // Face
@@ -139,6 +140,11 @@ void PuppetActor::init(al::ActorInitInfo const& initInfo) {
 
     al::validateClipping(normalModel);
     al::validateClipping(normal2DModel);
+
+    if (GameModeManager::instance()->isMode(GameMode::FREEZETAG)) {
+        mFreezeBlock = new FreezePlayerBlock("PuppetIceBlock");
+        mFreezeBlock->init(initInfo);
+    }
 }
 
 void PuppetActor::initOnline(PuppetInfo* pupInfo) {
@@ -178,7 +184,7 @@ void PuppetActor::control() {
 
             mClosingSpeed =
                 VisualUtils::SmoothMove({pPos, pQuat}, {&mPupInfo->playerPos, &mPupInfo->playerRot},
-                                        Time::deltaTime, mClosingSpeed, 1440.0f);
+                                        GameModeBase::cStepTime, mClosingSpeed, 1440.0f);
         }
 
         // Model Updating
@@ -228,11 +234,7 @@ void PuppetActor::control() {
             }
         }
 
-        if (mNameTag) {
-            if (!mNameTag->mIsAlive)
-                mNameTag->appear();
-            mNameTag->mIsAlive = true;
-        }
+        updateGameMode();
 
         // Sub-Actor Updating
 
@@ -241,6 +243,29 @@ void PuppetActor::control() {
         // Syncing
 
         syncPose();
+    }
+}
+
+void PuppetActor::updateGameMode() {
+    GameModeManager* manager = GameModeManager::instance();
+
+    if (mNameTag) {
+        const bool isVisible =
+            !manager->isActive() || manager->getMode<GameModeBase>()->isNameTagVisible(*mPupInfo);
+        if (isVisible && !mNameTag->mIsAlive)
+            mNameTag->appear();
+        mNameTag->mIsAlive = isVisible;
+    }
+
+    if (mFreezeBlock) {
+        const bool isFrozen = manager->isActive() && mPupInfo->isFreezeTagRunner && mPupInfo->isFreezeTagFreeze;
+        if (isFrozen && al::isDead(mFreezeBlock))
+            mFreezeBlock->appear();
+        else if (!isFrozen && mFreezeBlock->mIsLocked)
+            mFreezeBlock->end();
+
+        al::setTrans(mFreezeBlock, al::getTrans(this));
+        al::setQuat(mFreezeBlock, al::getQuat(this));
     }
 }
 
@@ -276,6 +301,11 @@ void PuppetActor::makeActorDead() {
     }
 
     mPuppetCap->makeActorDead();
+
+    if (mFreezeBlock && !al::isDead(mFreezeBlock)) {
+        mFreezeBlock->mIsLocked = false;
+        mFreezeBlock->makeActorDead();
+    }
 
     al::LiveActor::makeActorDead();
 }

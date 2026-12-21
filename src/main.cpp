@@ -55,6 +55,7 @@
 #include "layouts/PlayerEventLog.h"
 #include "puppets/PuppetInfo.h"
 #include "server/Client.hpp"
+#include "server/gamemode/GameModeManager.hpp"
 #include "server/DeltaTime.hpp"
 #include "speedboot/BootHooks.hpp"
 
@@ -278,6 +279,8 @@ void drawMain(al::Sequence* curSequence) {
 
                 ImGui::Text("- ZR + ↑ | Open/close this debug menu\n");
                 ImGui::Text("- ZL + ↑ | Open/close the player event log\n");
+                if (auto* mode = GameModeManager::instance()->getMode<GameModeBase>())
+                    mode->debugMenuControls();
                 break;
             }
             default:
@@ -310,6 +313,7 @@ extern "C" void hkMain() {
     installInitHooks();
     installModMenuHooks();
     installQolHooks();
+    installGameModeHooks();
     installOtherHooks();
     speedboot::installSpeedbootHooks();
 

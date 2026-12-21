@@ -50,6 +50,10 @@ constexpr static const char* packetNames[] = {"Unknown",        "Client Initiali
                                               "Checkpoint Get", "Moon Rock Hit",
                                               "Game Start"};
 
+constexpr const char* getPacketName(short type) {
+    return type >= 0 && type < PacketType::End ? packetNames[type] : "Unknown";
+}
+
 enum ConnectionTypes { INIT, RECONNECT };
 
 // uid part 1 + uid part 2 + packet type + packet size
@@ -94,6 +98,7 @@ struct Packet {
     PacketType mType = PacketType::UNKNOWN;
     short mPacketSize = 0;  // represents packet size without size of header
     bool mIsFail = false;
+    Packet* mNext = nullptr;  // in the client's event list
 };
 
 class PacketWriter {
@@ -144,7 +149,7 @@ private:
 class PacketReader {
 public:
     PacketReader(Packet* packet, const u8* data, size size)
-        : mPacket(packet), mData(data), mSize(size + sHeaderSize) {
+        : mPacket(packet), mData(data), mSize(size) {
         read(packet->mUserID.m_Storage[0]);
         read(packet->mUserID.m_Storage[1]);
         read(packet->mType);
@@ -156,7 +161,7 @@ public:
         if (mIsReadFail || mOffset + sizeof(T) > mSize) {
             hk::diag::logLine("Reading a value failed because it would go out of bounds. Offset: %zu Size: "
                               "%zu Type: %hd Type String: %s",
-                              mOffset, mSize, mPacket->mType, packetNames[mPacket->mType]);
+                              mOffset, mSize, mPacket->mType, getPacketName(mPacket->mType));
             mIsReadFail = true;
             return;
         }
@@ -180,6 +185,13 @@ public:
 
         str.copy(strData, L);
         mOffset += L;
+    }
+
+    // Fields that not every client or server sends come last, so they are read only if they are there
+    template <typename T>
+    void readOptional(T& value) {
+        if (mOffset + sizeof(T) <= mSize)
+            read(value);
     }
 
     void finalize() { mPacket->mIsFail = mIsReadFail; }
@@ -211,4 +223,5 @@ private:
 #include "packets/PlayerDC.h"
 #include "packets/PlayerInfPacket.h"
 #include "packets/ShineCollect.h"
+#include "packets/TagInf.h"
 // IWYU pragma: end_keep

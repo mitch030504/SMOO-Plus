@@ -55,6 +55,8 @@ void SocketClient::update() {
             exeReset();
             break;
         case RECONNECT:
+            if (Client::isRefused())  // until the player asks for it
+                break;
             Client::instance()->startThread();
             break;
         }
@@ -124,6 +126,7 @@ bool SocketClient::exeInit() {
         // shutdown and close so we dont create millions of fds
         socket::Shutdown(mSockFd, SHUT_RDWR);
         socket::Close(mSockFd);
+        mSockFd = -1;
 
         // different error than the one above
         if (fails == 19) {
@@ -204,7 +207,7 @@ bool SocketClient::send(Packet* packet) {
     size valsent = 0;
 
     if (packet->mType != PLAYERINF && packet->mType != HACKCAPINF)
-        hk::diag::logLine("Sending packet: %s", packetNames[packet->mType]);
+        hk::diag::logLine("Sending packet: %s", getPacketName(packet->mType));
 
     while (valsent < packetData.size()) {
         s32 result = socket::Send(mSockFd, packetData.data() + valsent, packetData.size() - valsent, 0);
@@ -274,16 +277,15 @@ bool SocketClient::recv() {
         return false;
     }
 
-    if (header.mPacketSize > MAXPACKSIZE) {
-        hk::diag::logLine("Packet is too big! Size: %hd", header.mPacketSize);
+    if (header.mPacketSize < 0 || header.mPacketSize > MAXPACKSIZE) {
+        hk::diag::logLine("Bad packet size: %hd", header.mPacketSize);
         return false;
     }
 
     if (header.mType != PLAYERINF && header.mType != HACKCAPINF) {
-        hk::diag::logLine("Received packet (from %lu%lu): Size: %hd Type: %hd%s%s",
+        hk::diag::logLine("Received packet (from %lu%lu): Size: %hd Type: %hd Type String: %s",
                           header.mUserID.m_Storage[0], header.mUserID.m_Storage[1], header.mPacketSize,
-                          header.mType, packetNames[header.mType] ? " Type String: " : "",
-                          packetNames[header.mType] ? packetNames[header.mType] : "");
+                          header.mType, getPacketName(header.mType));
     }
 
     packetData.resize(sHeaderSize + header.mPacketSize);
@@ -315,28 +317,15 @@ bool SocketClient::recv() {
         valread += result;
     }
 
-    // unused in SR so just ignore
-    if (header.mType == TAGINF || header.mType == CAPTUREINF)
+    // Other clients and servers have packets of their own (chat, health...). They are skipped, and so is
+    // a packet that is too short for its type: the stream itself is fine.
+    auto packet = PacketFactory::create(header.mType);
+    if (!packet)
         return true;
 
-    auto packet = PacketFactory::create(header.mType);
-
-    if (packet)
-        packet->deserialize(packetData);
-    else {
-        hk::diag::logLine("Factory couldn't produce packet of type %d", header.mType);
-        return false;
-    }
-
-    if (packet->mIsFail) {
-        hk::diag::logLine("The packet failed to deserialize properly.");
-
+    packet->deserialize(packetData);
+    if (packet->mIsFail || !mRecvQueue.push(reinterpret_cast<s64>(packet), sead::MessageQueue::BlockType::Blocking))
         delete packet;
-        return false;
-    }
-
-    s64 ptr = reinterpret_cast<s64>(packet);
-    mRecvQueue.push(ptr, sead::MessageQueue::BlockType::NonBlocking);
 
     return true;
 }
@@ -345,6 +334,8 @@ void SocketClient::closeSocket() {
     hk::diag::logLine("Closing Socket.");
 
     mSockState = SockState::DISCONNECTED;
+    if (mSockFd < 0)
+        return;
     s32 fails = 0;
     for (fails = 0; fails <= 20; fails++) {
         if (fails == 20)
@@ -368,6 +359,8 @@ void SocketClient::closeSocket() {
         os::YieldThread();
         os::SleepThread(TimeSpan::FromMilliSeconds(100));
     }
+
+    mSockFd = -1;  // the number may be another socket's by now
 }
 
 bool SocketClient::stringToIPAddress(const char* str, in_addr* out) {
@@ -428,13 +421,11 @@ void SocketClient::recvFunc() {
 }
 
 bool SocketClient::queuePacket(Packet* packet) {
-    if (mSockState == SockState::CONNECTED) {
-        s64 ptr = reinterpret_cast<s64>(packet);
-        mSendQueue.push(ptr, sead::MessageQueue::BlockType::NonBlocking);
-
+    if (mSockState == SockState::CONNECTED &&
+        mSendQueue.push(reinterpret_cast<s64>(packet), sead::MessageQueue::BlockType::NonBlocking))
         return true;
-    }
 
+    delete packet;
     return false;
 }
 

@@ -22,7 +22,7 @@ NameTag::NameTag(PuppetActor* pupActor, const al::LayoutInitInfo& initInfo, floa
 
     mPaneName = "TxtMessage";
 
-    al::setPaneStringFormat(this, mPaneName, playerName);
+    al::setPaneStringFormat(this, mPaneName, "%s", playerName);
 
     initNerve(&NrvNameTag.Wait, 0);
 
@@ -103,7 +103,7 @@ void NameTag::end() {
 }
 
 void NameTag::setText(const char* text) {
-    al::setPaneStringFormat(this, mPaneName, text);
+    al::setPaneStringFormat(this, mPaneName, "%s", text);
 }
 
 bool NameTag::isNearPlayerActor(float dist) const {

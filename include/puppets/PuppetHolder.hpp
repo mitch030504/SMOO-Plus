@@ -16,13 +16,13 @@ public:
 
     int getSize() { return mPuppetArr.size(); }
 
-    PuppetActor* getPuppetActor(int idx) { return mPuppetArr[idx]; };
+    PuppetActor* getPuppetActor(int idx) {
+        return idx >= 0 && idx < mPuppetArr.size() ? mPuppetArr[idx] : nullptr;
+    }
 
     void setStageInfo(const char* stageName, u8 scenarioNo);
 
     void clearPuppets() { mPuppetArr.clear(); }
-
-    bool resizeHolder(int size);
 
 private:
     sead::PtrArray<PuppetActor> mPuppetArr = sead::PtrArray<PuppetActor>();

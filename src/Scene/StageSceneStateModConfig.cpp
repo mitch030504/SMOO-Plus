@@ -30,6 +30,10 @@
 #include "layouts/PlayerEventLog.h"
 #include "main.hpp"
 #include "server/Client.hpp"
+#include "server/freeze/FreezeTagMode.hpp"
+#include "server/gamemode/GameModeFactory.hpp"
+#include "server/gamemode/GameModeManager.hpp"
+#include "server/snh/SardineMode.hpp"
 
 // ============================================================================
 // Static Configuration Variables
@@ -134,6 +138,9 @@ bool StageSceneStateModConfig::isRollPartsSelected() const {
         return false;
     }
 
+    if (mCurrentMenu == menuList[MENU_GAMEMODE])
+        return mCurrentList->mCurSelected == GM_MODE || mCurrentList->mCurSelected == GM_ROUNDLENGTH;
+
     if (mCurrentMenu == menuList[MENU_SPEEDRUN_CONFIG]) {
         switch (mCurrentList->mCurSelected) {
         case SPEEDRUN_LOGLIFE:
@@ -172,6 +179,7 @@ StageSceneStateModConfig::StageSceneStateModConfig(const char* name, al::Scene* 
     initNetworkMenu(initInfo);
     initServerBrowserMenu(initInfo);
     initGameplayMenu(initInfo);
+    initGameModeMenu(initInfo);
     initSpeedrunConfigMenu(initInfo);
 
     mCurrentList = optionsList[MENU_MAIN];
@@ -200,6 +208,7 @@ void StageSceneStateModConfig::initMainMenu(const al::LayoutInitInfo& initInfo) 
 void StageSceneStateModConfig::updateMainMenuOptions() {
     msgList[MENU_MAIN]->mBuffer[MAIN_NETWORK_SETTINGS].copy(u"Network Settings");
     msgList[MENU_MAIN]->mBuffer[MAIN_GAMEPLAY_SETTINGS].copy(u"Gameplay Settings");
+    msgList[MENU_MAIN]->mBuffer[MAIN_GAMEMODE_SETTINGS].copy(u"Game Mode Settings");
     msgList[MENU_MAIN]->mBuffer[MAIN_SPEEDRUN_SETTINGS].copy(u"Speedrun Settings");
 }
 
@@ -226,6 +235,9 @@ void StageSceneStateModConfig::exeMainMenu() {
             break;
         case MAIN_GAMEPLAY_SETTINGS:
             al::setNerve(this, &NrvStageSceneStateModConfig.GameplaySettings);
+            break;
+        case MAIN_GAMEMODE_SETTINGS:
+            al::setNerve(this, &NrvStageSceneStateModConfig.GameModeSettings);
             break;
         case MAIN_SPEEDRUN_SETTINGS:
             al::setNerve(this, &NrvStageSceneStateModConfig.SpeedrunConfig);
@@ -338,7 +350,8 @@ void StageSceneStateModConfig::initServerBrowserMenu(const al::LayoutInitInfo& i
     }
     optionsList[MENU_SERVERBROWSER]->addStringData(mServerBrowserOptions, "TxtContent");
 
-    for (int i = 0; i < mServerBrowserCount; i++) {
+    // The list scrolls: the layout has fewer rows than there can be servers
+    for (int i = 0; i < mServerBrowserCount && i + 1 < optionsList[MENU_SERVERBROWSER]->mListPartsNum; i++) {
         setMenuItemBase(optionsList[MENU_SERVERBROWSER]->mListPartsArr[i + 1]);
     }
 }
@@ -434,6 +447,97 @@ void StageSceneStateModConfig::exeGameplaySettings() {
         }
 
         updateGameplaySettingsOptions();
+        activateInput();
+    }
+}
+
+// ============================================================================
+// Game Mode Menu
+// ============================================================================
+
+static constexpr u8 cRoundLengths[] = {5, 10, 15, 20, 30, 45, 60};
+
+void StageSceneStateModConfig::initGameModeMenu(const al::LayoutInitInfo& initInfo) {
+    sead::ScopedCurrentHeapSetter setter(al::getSceneHeap());
+
+    menuList[MENU_GAMEMODE] = new SimpleLayoutMenu("GameModeMenu", "OptionModCheck", initInfo, 0, false);
+    optionsList[MENU_GAMEMODE] = new CommonVerticalList(menuList[MENU_GAMEMODE], initInfo, true);
+    al::setPaneString(menuList[MENU_GAMEMODE], "TxtOption", u"Game Mode Settings", 0);
+    optionsList[MENU_GAMEMODE]->initDataNoResetSelected(mGameModeMenuOptionsCount);
+
+    setMenuItemRoll(optionsList[MENU_GAMEMODE]->mListPartsArr[GM_MODE + 1]);
+    setMenuItemCheck(optionsList[MENU_GAMEMODE]->mListPartsArr[GM_ACTIVE + 1]);
+    setMenuItemCheck(optionsList[MENU_GAMEMODE]->mListPartsArr[GM_TETHER + 1]);
+    setMenuItemCheck(optionsList[MENU_GAMEMODE]->mListPartsArr[GM_TETHERSNAP + 1]);
+    setMenuItemCheck(optionsList[MENU_GAMEMODE]->mListPartsArr[GM_HOST + 1]);
+    setMenuItemRoll(optionsList[MENU_GAMEMODE]->mListPartsArr[GM_ROUNDLENGTH + 1]);
+
+    optionsList[MENU_GAMEMODE]->startLoopActionAll("Loop", "Loop");
+
+    constexpr int lengthCount = sizeof(cRoundLengths) / sizeof(cRoundLengths[0]);
+    int lengthIdx = 0;
+    while (lengthIdx < lengthCount - 1 && cRoundLengths[lengthIdx] < FreezeTagMode::sRoundLength)
+        lengthIdx++;
+
+    auto** modeNames = new const char16_t*[GameModeFactory::cModeCount];
+    for (int i = 0; i < GameModeFactory::cModeCount; i++)
+        modeNames[i] = GameModeFactory::cModeNames[i];
+
+    RollPartsData dataMode(GameModeFactory::cModeCount, modeNames,
+                           GameModeManager::instance()->getNextMode(), true);
+    RollPartsData dataLength(lengthCount,
+                             new const char16_t*[]{u"5 Minutes", u"10 Minutes", u"15 Minutes", u"20 Minutes",
+                                                   u"30 Minutes", u"45 Minutes", u"60 Minutes"},
+                             lengthIdx, true);
+    RollPartsData dataEmpty(0, new const char16_t*[]{u""});
+    optionsList[MENU_GAMEMODE]->setRollPartsData(
+        new RollPartsData[]{dataMode, dataEmpty, dataEmpty, dataEmpty, dataEmpty, dataLength});
+
+    optionsList[MENU_GAMEMODE]->addStringData(msgList[MENU_GAMEMODE]->mBuffer, "TxtContent");
+    updateGameModeOptions();
+}
+
+void StageSceneStateModConfig::updateGameModeOptions() {
+    auto setCheck = [this](int option, const char16_t* text, bool isOn) {
+        msgList[MENU_GAMEMODE]->mBuffer[option].copy(text);
+        al::startAction(optionsList[MENU_GAMEMODE]->mListPartsArr[option + 1], isOn ? "On" : "Off", "State");
+    };
+
+    msgList[MENU_GAMEMODE]->mBuffer[GM_MODE].copy(u"Game Mode");
+    msgList[MENU_GAMEMODE]->mBuffer[GM_ROUNDLENGTH].copy(u"Freeze Tag: Round");
+    setCheck(GM_ACTIVE, u"Play (L + Left)", GameModeManager::instance()->isActive());
+    setCheck(GM_TETHER, u"Sardines: Tether", SardineMode::sIsTether);
+    setCheck(GM_TETHERSNAP, u"Sardines: Tether Snaps", SardineMode::sIsTetherSnap);
+    setCheck(GM_HOST, u"Freeze Tag: Host Controls", FreezeTagMode::sIsHostMode);
+}
+
+void StageSceneStateModConfig::exeGameModeSettings() {
+    if (al::isFirstStep(this)) {
+        mCurrentList = optionsList[MENU_GAMEMODE];
+        mCurrentMenu = menuList[MENU_GAMEMODE];
+        subMenuStart();
+        updateGameModeOptions();
+    }
+
+    subMenuUpdate();
+
+    if (mIsDecideConfig && mCurrentList->isDecideEnd()) {
+        switch (mCurrentList->mCurSelected) {
+        case GM_ACTIVE:
+            GameModeManager::instance()->toggleActive();
+            break;
+        case GM_TETHER:
+            SardineMode::sIsTether = !SardineMode::sIsTether;
+            break;
+        case GM_TETHERSNAP:
+            SardineMode::sIsTetherSnap = !SardineMode::sIsTetherSnap;
+            break;
+        case GM_HOST:
+            FreezeTagMode::sIsHostMode = !FreezeTagMode::sIsHostMode;
+            break;
+        }
+
+        updateGameModeOptions();
         activateInput();
     }
 }
@@ -660,6 +764,25 @@ void StageSceneStateModConfig::updateDataFromRollParts() {
             ((al::RollParts*)optionsList[MENU_GAMEPLAY]->mListPartsArr[GP_CAPCOL + 1])->mSelectedIdx;
         sCapBounceEnabled = (capColType >> 1) & 1;
         sCapCollisionEnabled = capColType & 1;
+    }
+
+    if (mCurrentMenu == menuList[MENU_GAMEMODE]) {
+        auto getSelected = [this](int option) {
+            return ((al::RollParts*)optionsList[MENU_GAMEMODE]->mListPartsArr[option + 1])->mSelectedIdx;
+        };
+        FreezeTagMode::sRoundLength = cRoundLengths[getSelected(GM_ROUNDLENGTH)];
+
+        const auto mode = static_cast<GameMode>(getSelected(GM_MODE));
+        if (mode != GameModeManager::instance()->getNextMode()) {
+            GameModeManager::instance()->setMode(mode);
+
+            // The mode starts with the stage
+            GameDataHolderAccessor holder = Client::get()->getHolder();
+            ChangeStageInfo info(holder, holder->getGameDataFile()->getPlayerStartId().cstr(),
+                                 GameDataFunction::getCurrentStageName(holder), false, -1,
+                                 ChangeStageInfo::SubScenarioType::NO_SUB_SCENARIO);
+            GameDataFunction::tryChangeNextStage(GameDataHolderWriter(holder), &info);
+        }
     }
 
     if (mCurrentMenu == menuList[MENU_SPEEDRUN_CONFIG]) {

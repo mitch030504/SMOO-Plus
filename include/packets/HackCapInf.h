@@ -37,10 +37,10 @@ struct HackCapInf : public Packet {
         reader.read(capJointRot.w);
         reader.read(isCapVisible);
         reader.readString(capAnim);
-        reader.read(capRot.x);
-        reader.read(capRot.y);
-        reader.read(capRot.z);
-        reader.read(capRot.w);
+        reader.readOptional(capRot.x);
+        reader.readOptional(capRot.y);
+        reader.readOptional(capRot.z);
+        reader.readOptional(capRot.w);
 
         reader.finalize();
     }
@@ -48,5 +48,5 @@ struct HackCapInf : public Packet {
     sead::Quatf capJointRot;
     u8 isCapVisible = false;  // fake bool
     sead::FixedSafeString<PACKBUFSIZE> capAnim;
-    sead::Quatf capRot;
+    sead::Quatf capRot = sead::Quatf(1.f, 0.f, 0.f, 0.f);  // (w first)
 };

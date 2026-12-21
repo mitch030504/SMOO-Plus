@@ -51,11 +51,12 @@ void loadFileFromPath(LoadData& loadData) {
     nn::fs::GetFileSize(&size, handle);
     loadData.bufSize = size;
     // loadData.buffer = gHeap->alloc(size);
-    loadData.buffer = new (gHeap) u8[size];
+    loadData.buffer = new (gHeap) u8[size + 1];
 
     HK_ABORT_UNLESS(loadData.buffer, "Failed to Allocate Buffer! File Size: %ld", size);
 
     HK_ABORT_UNLESS_R(nn::fs::ReadFile(handle, 0, loadData.buffer, size).IsFailure());
+    loadData.buffer[size] = 0;  // text files are read as strings
 
     nn::fs::CloseFile(handle);
 }

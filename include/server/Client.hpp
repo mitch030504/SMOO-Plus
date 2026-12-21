@@ -10,6 +10,7 @@
 #pragma once
 
 // ===== SYSTEM INCLUDES =====
+#include <atomic>
 #include <cstddef>
 #include <stdlib.h>
 
@@ -46,10 +47,9 @@
 #include "Keyboard.hpp"
 #include "puppets/PuppetHolder.hpp"
 #include "puppets/PuppetInfo.h"
+#include "server/Handshake.h"
 #include "server/SocketClient.hpp"
 
-// ===== CONSTANTS =====
-#define MAXPUPINDEX 32
 
 // ===== FORWARD DECLARATIONS =====
 class HideAndSeekIcon;
@@ -59,20 +59,6 @@ struct HealthCoins;
 struct UIDIndexNode {
     nn::account::Uid uid;
     int puppetIndex;
-};
-
-/**
- * @brief Holds coin collect data that arrived before the scene was ready.
- *        Drained each frame in Client::update() once mCurStageScene is valid.
- */
-struct PendingCoinCollect {
-    sead::FixedSafeString<0x40> placeID;
-    int worldID;
-    sead::FixedSafeString<0x40> stage;
-};
-
-struct PendingCheckpoint {
-    sead::FixedSafeString<0x40> objId;
 };
 
 // ===== MAIN CLASS =====
@@ -91,6 +77,12 @@ public:
 
     // ===== STATIC CONNECTION METHODS =====
     static void restartConnection();
+    // Full, or we are banned: no reconnecting until the player asks for it
+    static bool isRefused() { return sInstance && sInstance->mIsRefused; }
+    // Without the server saying so, it is a 1.0.0 one
+    static bool isServerFeature(Handshake::Feature feature) {
+        return isSocketActive() && sInstance->mServerFeatures & feature;
+    }
     static bool isSocketActive() { return sInstance ? sInstance->mSocket->isConnected() : false; }
     static bool isFirstConnect() { return sInstance ? sInstance->mIsFirstConnect : false; }
 
@@ -114,7 +106,6 @@ public:
         return -1;
     }
     void resetCollectedShines();
-    void removeShine(int shineId);
     static bool tryRegisterShine(Shine* shine);
     static Shine* findStageShine(int shineID);
     static void updateShines();
@@ -139,6 +130,7 @@ public:
     static void sendCheckpointGetPacket(const char* objId);
     static void sendMoonRockHitPacket(int worldId);
     static void sendGameStartPacket();
+    static void sendTagInfPacket(u8 type, u8 state, u8 detail, u16 value);
 
     // ===== PUPPET MANAGEMENT =====
     static bool tryAddPuppet(PuppetActor* puppet);
@@ -214,7 +206,6 @@ public:
 
     // ===== STAGE MANAGEMENT =====
     static void setStageInfo(HakoniwaSequence* sequence);
-    static void setTagState(bool state);
 
     // ===== UI METHODS =====
     static bool openKeyboardIP();
@@ -240,6 +231,17 @@ private:
     // ===== CORE FUNCTIONALITY =====
     void readFunc();
     bool startConnection();
+    bool applyInitPacket(const InitPacket& packet);
+
+    // ===== EVENTS =====
+    // The read thread queues them, the game thread applies them once a stage is there
+    void queueEvent(Packet* packet);
+    void applyEvents();
+    void applyEvent(Packet* packet);
+
+    void refuse();
+    void updateRefusedMessage();
+    static void resetPuppetInfo(PuppetInfo* info);
 
     // ===== PACKET HANDLERS =====
     void updatePlayerInfo(PlayerInf* packet);
@@ -254,14 +256,10 @@ private:
     void updateCoinCollects(CoinCollectCollect* packet);
     void updateCheckpoints(CheckpointGet* packet);
     void updateMoonRocks(MoonRockHit* packet);
+    void updateTagInfo(TagInf* packet);
 
     // ===== UTILITY METHODS =====
 
-    /**
-     * @brief Core logic for applying a coin collect to game state and killing the actor.
-     *        Called both from updateCoinCollects (when scene is ready) and from update()
-     *        when draining mPendingCoinCollects.
-     */
     static void applyOneCoinCollect(const char* placeID, int worldID, const char* stage);
     static void getOneCheckpoint(const char* objId);
 
@@ -273,6 +271,9 @@ private:
     sead::FixedSafeString<0x20> mUsername;
     bool mIsConnectionActive = false;
     bool mIsFirstConnect = true;
+    std::atomic<bool> mIsRefused = false;
+    std::atomic<u32> mServerFeatures = 0;
+    s32 mRefusedMessageFrames = 0;
 
     // ===== SERVER CONFIGURATION MEMBERS =====
     hostname mServerIP;
@@ -282,23 +283,16 @@ private:
     bool mIsDisableMusic = false;
 
     // ===== SHINE SYNCHRONIZATION MEMBERS =====
-    sead::SafeArray<int, 128> curCollectedShines;
+    sead::SafeArray<int, 1024> curCollectedShines;  // a server sends every moon it knows when we join
     int collectedShineCount = 0;
     int lastCollectedShine = -1;
 
-    // ===== COIN COLLECT PENDING QUEUE =====
-    // Coin collect packets that arrived while mCurStageScene was null are stored here
-    // and applied in update() once the scene becomes available.
-    static constexpr s32 sMaxPendingCoinCollects = 50;
-    sead::SafeArray<PendingCoinCollect, sMaxPendingCoinCollects> mPendingCoinCollects;
-    s32 mPendingCoinCollectCount = 0;
-
-    // ===== CHECKPOINT PENDING QUEUE =====
-    // Checkpoint get packets that arrived while mCurStageScene was null are stored here
-    // and applied in update() once the scene becomes available.
-    static constexpr s32 sMaxPendingCheckpoints = 10;
-    sead::SafeArray<PendingCheckpoint, sMaxPendingCheckpoints> mPendingCheckpoints;
-    s32 mPendingCheckpointCount = 0;
+    // ===== EVENT LIST =====
+    static constexpr s32 sMaxEvents = 2048;  // more than all moons, regional coins and checkpoints
+    std::atomic_flag mEventLock = ATOMIC_FLAG_INIT;
+    Packet* mEventHead = nullptr;
+    Packet* mEventTail = nullptr;
+    s32 mEventCount = 0;
 
     // ===== MOON ROCK PENDING QUEUE =====
     // Moon Rocks when players haven't beaten the game yet get stored here.

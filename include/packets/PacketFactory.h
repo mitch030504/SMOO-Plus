@@ -20,6 +20,7 @@
 #include "packets/PlayerDC.h"
 #include "packets/PlayerInfPacket.h"
 #include "packets/ShineCollect.h"
+#include "packets/TagInf.h"
 
 namespace PacketFactory {
 inline Packet* create(PacketType type) {
@@ -36,6 +37,8 @@ inline Packet* create(PacketType type) {
     case PacketType::GAMEINF:
         return new (gHeap) GameInf;
 
+    case PacketType::TAGINF:
+        return new (gHeap) TagInf;
     case PacketType::PLAYERCON:
         return new (gHeap) PlayerConnect;
 
@@ -67,7 +70,6 @@ inline Packet* create(PacketType type) {
         return new (gHeap) GameStart;
 
     default:
-        hk::diag::logLine("Invalid packet type in factory. Dropping packet.");
         return nullptr;
     }
 }

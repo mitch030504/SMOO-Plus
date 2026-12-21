@@ -25,6 +25,8 @@
 #include "Scene/StageSceneStateModConfig.hpp"
 #include "server/Client.hpp"
 #include "server/DeltaTime.hpp"
+#include "server/freeze/FreezeTagMode.hpp"
+#include "server/gamemode/GameModeManager.hpp"
 
 HkTrampoline saveWriteHook = [](TrampolineStatic(), GameConfigData* cfgData,
                                 al::ByamlWriter* origWriter) -> void {
@@ -93,6 +95,14 @@ HkTrampoline hakoniwaSequenceHook = [](TrampolineStatic(), HakoniwaSequence* seq
 
     Client::update();
 
+    if (gIsSceneAlive) {
+        auto* modeManager = GameModeManager::instance();
+        if (modeManager->isMode(GameMode::FREEZETAG))
+            modeManager->getMode<FreezeTagMode>()->setWipeHolder(sequence->mWipeHolder);
+        modeManager->setPaused(stageScene->isPause());
+        modeManager->update();
+    }
+
     if (Client::shouldStopRumble() && player && !isYukimaru) {
         auto* rumbleDirector = alPadRumbleFunction::getPadRumbleDirector(player);
         if (rumbleDirector)
@@ -155,6 +165,9 @@ HkTrampoline hakoniwaSequenceHook = [](TrampolineStatic(), HakoniwaSequence* seq
     } else if (al::isPadHoldL()) {
         if (al::isPadTriggerUp()) {
             Client::sInstance->setStopRumble();
+        }
+        if (al::isPadTriggerLeft()) {  // L + Left => Start/stop the gamemode
+            GameModeManager::instance()->toggleActive();
         }
     }
     if (Client::isMusicDisabled()) {

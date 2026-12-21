@@ -57,9 +57,6 @@ public:
     void exeGameplaySettings();
     void exePlayerCollisionSettings();
     void exeGameModeSettings();
-    void exeGameModeConfig();
-    void exeGameModeSelect();
-    void exeTwistsSettings();
     void exeSpeedrunConfig();
 
     // Static getters for settings
@@ -112,14 +109,19 @@ private:
     SimpleLayoutMenu* menuList[menuCount] = {};
     CommonVerticalList* optionsList[menuCount] = {};
     sead::SafeArray<sead::WFixedSafeString<0x200>, maxMsgCount>* msgList[menuCount] = {};
-    enum Menu { MENU_MAIN, MENU_NETWORK, MENU_SERVERBROWSER, MENU_GAMEPLAY, MENU_SPEEDRUN_CONFIG };
+    enum Menu { MENU_MAIN, MENU_NETWORK, MENU_SERVERBROWSER, MENU_GAMEPLAY, MENU_GAMEMODE, MENU_SPEEDRUN_CONFIG };
 
     //@ ============= Main Menu =============
     void initMainMenu(const al::LayoutInitInfo& initInfo);
     void updateMainMenuOptions();
 
-    enum MainMenuOption { MAIN_NETWORK_SETTINGS, MAIN_GAMEPLAY_SETTINGS, MAIN_SPEEDRUN_SETTINGS };
-    static constexpr int mMainMenuOptionsCount = 3;
+    enum MainMenuOption {
+        MAIN_NETWORK_SETTINGS,
+        MAIN_GAMEPLAY_SETTINGS,
+        MAIN_GAMEMODE_SETTINGS,
+        MAIN_SPEEDRUN_SETTINGS
+    };
+    static constexpr int mMainMenuOptionsCount = 4;
 
     //@ ============= Network Menu =============
     void initNetworkMenu(const al::LayoutInitInfo& initInfo);
@@ -142,6 +144,13 @@ private:
 
     enum GameplayMenuOptions { GP_PLAYERCOL, GP_CAPCOL, GP_COSTUMEDOORS, GP_LATENCY, GP_MUSIC };
     static constexpr int mGameplayMenuOptionsCount = 5;
+
+    //@ ============= Game Mode Menu =============
+    void initGameModeMenu(const al::LayoutInitInfo& initInfo);
+    void updateGameModeOptions();
+
+    enum GameModeMenuOptions { GM_MODE, GM_ACTIVE, GM_TETHER, GM_TETHERSNAP, GM_HOST, GM_ROUNDLENGTH };
+    static constexpr int mGameModeMenuOptionsCount = 6;
 
     //@ ============= Speedrun Menu =============
     void initSpeedrunConfigMenu(const al::LayoutInitInfo& initInfo);
@@ -207,8 +216,9 @@ NERVE_IMPL(StageSceneStateModConfig, ServerBrowserSelect)
 NERVE_IMPL(StageSceneStateModConfig, OpenKeyboardIP)
 NERVE_IMPL(StageSceneStateModConfig, OpenKeyboardPort)
 NERVE_IMPL(StageSceneStateModConfig, GameplaySettings)
+NERVE_IMPL(StageSceneStateModConfig, GameModeSettings)
 NERVE_IMPL(StageSceneStateModConfig, SpeedrunConfig)
 
 NERVES_MAKE_STRUCT(StageSceneStateModConfig, MainMenu, NetworkSettings, ServerBrowserSelect, OpenKeyboardIP,
-                   OpenKeyboardPort, GameplaySettings, SpeedrunConfig)
+                   OpenKeyboardPort, GameplaySettings, GameModeSettings, SpeedrunConfig)
 }  // namespace
