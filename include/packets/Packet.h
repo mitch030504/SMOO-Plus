@@ -86,6 +86,23 @@ public:
 
 using PacketVector = std::vector<u8, PacketAllocator<u8>>;
 
+// Received text can end up in the game's own texts, where 0x0E and 0x0F start commands: a stray one is a crash.
+// Broken UTF-8 can decode to them too, and a character over 16 bits is cut to 16, so these become '?' as well.
+inline void cleanText(char* text) {
+    for (u8* c = reinterpret_cast<u8*>(text); *c;) {
+        const bool isLong = (c[0] & 0xF0) == 0xE0;
+        const bool isCont = (c[1] & 0xC0) == 0x80;
+        if (c[0] >= 0x20 && c[0] < 0x7F)
+            c++;
+        else if (!isLong && c[0] >= 0xC2 && c[0] < 0xE0 && isCont)
+            c += 2;
+        else if (isLong && isCont && (c[2] & 0xC0) == 0x80 && (c[0] != 0xE0 || c[1] >= 0xA0))
+            c += 3;
+        else
+            *c++ = '?';
+    }
+}
+
 struct Packet {
     virtual ~Packet() = default;
     virtual PacketType getType() = 0;
@@ -182,6 +199,7 @@ public:
         const char* strData = reinterpret_cast<const char*>(&mData[mOffset]);
 
         str.copy(strData, L);
+        cleanText(str.getBuffer());
         mOffset += L;
     }
 

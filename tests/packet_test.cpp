@@ -100,6 +100,19 @@ int main() {
     assert(cap->capRot.w == 1.f);
     delete cap;
 
+    // A name goes into the game's texts, where 0x0E and 0x0F start commands (and a stray one is a crash)
+    auto receivedName = [](std::string name) {
+        PacketVector body(6 + 0x20, 0);
+        memcpy(body.data() + 6, name.data(), name.size());
+        auto* connect = static_cast<PlayerConnect*>(parse(PLAYERCON, body));
+        std::string result = connect->clientName.cstr();
+        delete connect;
+        return result;
+    };
+    assert(receivedName("Zo\u00eb \u30de\u30ea\u30aa ~") == "Zo\u00eb \u30de\u30ea\u30aa ~");
+    assert(receivedName("a\x0e\x0f\x1b\x7f" "b") == "a????b");
+    assert(receivedName("\xc0\x8e|\xe0\x80\x8e|\xf0\x90\x80\x8e|\xff|\xe3\x83") == "??|???|????|?|??");  // 0x0E in disguise
+
     // A server is a 1.0.0 one unless it says otherwise
     auto isServer141 = [](PacketVector body) {
         auto* init = static_cast<InitPacket*>(parse(CLIENTINIT, body));
