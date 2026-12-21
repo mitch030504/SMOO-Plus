@@ -11,6 +11,8 @@
 
 namespace cc {
 
+static constexpr float cDistMin = 350.f;
+
 CameraPoserActorSpectate::CameraPoserActorSpectate(const char* poserName) : CameraPoser(poserName) {
     this->initOrthoProjectionParam();
 }
@@ -73,8 +75,8 @@ void CameraPoserActorSpectate::movement() {
         maxDist = sqrt(pow((resultVec.x - mAt.x), 2) + pow((resultVec.y - mAt.y), 2) + pow((resultVec.z - mAt.z), 2));
 
         maxDist -= maxDist / 30.f;
-        if (maxDist <= 1)
-            maxDist = 1.f;
+        if (maxDist < cDistMin)  // Standing against a wall or a fence, the camera would end up inside the player
+            maxDist = cDistMin;
     }
 
     if (maxDist > mDistLerp)
