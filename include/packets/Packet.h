@@ -17,8 +17,6 @@
 #define COSTUMEBUFSIZE 0x20
 #define MESSAGESIZE 0x4B
 
-#define MAXPACKSIZE 0x100
-
 enum PacketType : short {
     UNKNOWN,
     CLIENTINIT,

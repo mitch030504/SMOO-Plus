@@ -83,7 +83,7 @@ int main() {
     // Any type, any size, any content
     std::mt19937 random(1);
     for (int i = 0; i < 200000; i++) {
-        PacketVector body(random() % (MAXPACKSIZE + 1));
+        PacketVector body(random() % (0x100 + 1));
         for (u8& byte : body)
             byte = random();
         if (Packet* packet = parse(random() % 20, body)) {

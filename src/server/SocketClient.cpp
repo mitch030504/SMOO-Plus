@@ -277,7 +277,8 @@ bool SocketClient::recv() {
         return false;
     }
 
-    if (header.mPacketSize < 0 || header.mPacketSize > MAXPACKSIZE) {
+    // (a large one is another client's own kind and skipped below: hanging up would let one player disconnect all)
+    if (header.mPacketSize < 0) {
         hk::diag::logLine("Bad packet size: %hd", header.mPacketSize);
         return false;
     }
