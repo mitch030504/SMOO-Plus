@@ -41,7 +41,8 @@ PlayerEventLog::Entry::Entry(Event event, sead::FixedSafeString<128> text) {
 }
 
 void PlayerEventLog::addEvent(nn::account::Uid player, PlayerEventLog::Event event, sead::SafeString text) {
-    if (!sInstance)
+    // (no player: the server sending us what we missed)
+    if (!sInstance || player == nn::account::Uid{})
         return;
     // prevent duplicate entries for shines
     if (event == SHINE) {
