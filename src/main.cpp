@@ -146,10 +146,12 @@ void drawMain(al::Sequence* curSequence) {
             PlayerActorBase* playerBase = (PlayerActorBase*)rs::getPlayerActor(curScene);
             PuppetActor* curPuppet = Client::getPuppet(debugPuppetIndex - 1);
 
+#ifndef SMO_141  // (1.4.1 has no debug shapes)
             sead::PrimitiveRenderer* renderer = sead::PrimitiveRenderer::instance();
             renderer->mDrawer.setDrawContext(Application::instance()->mDrawSystemInfo->drawContext);
             renderer->setCamera(*cam);
             renderer->setProjection(*projection);
+#endif
 
             ImGui::Text("(ZR ←)------------ Page %d/%d ------------(ZR →)\n", pageIndex + 1, maxPages);
 
@@ -269,7 +271,9 @@ void drawMain(al::Sequence* curSequence) {
                 displayHeapInfo(al::getStationedHeap());
                 displayHeapInfo(al::getSequenceHeap());
                 displayHeapInfo(al::getSceneHeap());
+#ifndef SMO_141
                 displayHeapInfo(al::getSceneResourceHeap(), true);
+#endif
                 displayHeapInfo(al::getWorldResourceHeap());
 
                 break;
@@ -287,6 +291,7 @@ void drawMain(al::Sequence* curSequence) {
                 break;
             }
 
+#ifndef SMO_141
             // Render 3D debug spheres
             renderer->begin();
             renderer->setModelMatrix(sead::Matrix34f::ident);
@@ -301,6 +306,7 @@ void drawMain(al::Sequence* curSequence) {
             }
 
             renderer->end();
+#endif
         }
         isInGame = false;
     }

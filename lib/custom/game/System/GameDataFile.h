@@ -875,7 +875,9 @@ private:
     FixedHeapArray<bool, SessionMusicianType::size()> mIsExistSessionMember;
     SessionEventProgress mSessionEventProgress = SessionEventProgress::Entry;
     bool mIsPayCoinToSphinx = false;
+#ifndef SMO_141
     SphinxQuizData* mSphinxQuizData = nullptr;
+#endif
     FixedHeapArray<bool, sNumWorlds> mIsTalkLocalLanguage;
     bool mIsHintNpcFirstTalk = false;
     bool mIsKinopioBrigadeNpcFirstTalk = false;
@@ -898,6 +900,10 @@ private:
     NetworkUploadFlag* mNetworkUploadFlag = nullptr;
     SequenceDemoSkipData* mSequenceDemoSkipData = nullptr;
     HintPhotoData* mHintPhotoData = nullptr;
+#ifdef SMO_141
+    // (1.4.1 moves this one and adds one: which is which isn't known, and nothing here uses them)
+    void* _141_6e0[2] = {};
+#endif
     s64 mPlayTimeTotal = 0;
     FixedHeapArray<sead::FixedSafeString<64>, 64> mItemCap;
     FixedHeapArray<sead::FixedSafeString<64>, 64> mItemCloth;
@@ -914,6 +920,9 @@ private:
     sead::PtrArray<RaceRecord> mRaceRecord;
     s32 mRaceLoseCountLv1 = 0;
     s32 mRaceLoseCountLv2 = 0;
+#ifdef SMO_141
+    s32 _141_80c = 0;
+#endif
     s32 mJumpingRopeBestCount = 0;
     s32 mJumpingRopeDayCount = 0;
     bool mIsExistRecordJumpingRope = false;
@@ -933,6 +942,9 @@ private:
     bool mIsTalkCollectBgmNpc = false;
     s32 mTokimekiMayorNpcFavorabilityRating = 0;
     bool mIsFirstNetwork = true;
+#ifdef SMO_141
+    u64 _141_850[8] = {};
+#endif
     GameDataHolder* mGameDataHolder;
     FixedHeapArray<s32, sNumWorlds> mShineNum;
     PlayerHitPointData* mPlayerHitPointData = nullptr;
@@ -1012,4 +1024,8 @@ private:
     bool mIsEnableCapMessageLifeOneKidsMode = true;
 };
 
+#ifdef SMO_141
+static_assert(sizeof(GameDataFile) == 0xbb0);
+#else
 static_assert(sizeof(GameDataFile) == 0xb68);
+#endif

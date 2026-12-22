@@ -41,6 +41,7 @@ jobs:
       - name: Build
         run: |
           make -j32 release_build
+          make -j32 release_build141
       - name: Pack for the recomp
         run: recomp/make-zip.sh
       - name: Upload Artifacts

@@ -27,6 +27,17 @@ include(sys/cmake/sail.cmake)
 usesail(${PROJECT_NAME})
 
 
+option(GAME_141 "Build for game 1.4.1 instead of 1.0.0" OFF)
+if (GAME_141)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE SMO_141)
+    set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/syms141/smo130.sym)
+    # The same table again, with 1.4.1's addresses (syms141/): sail takes the one for the running game first.
+    add_custom_command(TARGET ${PROJECT_NAME} PRE_LINK
+        COMMAND ${SAIL_BIN} ${CMAKE_CURRENT_SOURCE_DIR}/config/ModuleList.sym ${CMAKE_CURRENT_SOURCE_DIR}/config/VersionList.sym
+            ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CXX_COMPILER} 0 ${SAIL_REVISION}
+            ${CMAKE_CURRENT_SOURCE_DIR}/syms ${CMAKE_CURRENT_SOURCE_DIR}/sys/addons/*/syms ${CMAKE_CURRENT_SOURCE_DIR}/syms141)
+endif()
+
 target_compile_definitions(${PROJECT_NAME} PRIVATE DEBUGLOG=${DEBUGLOG})
 target_compile_definitions(${PROJECT_NAME} PRIVATE SERVERIP="${SERVERIP}")
 target_compile_definitions(${PROJECT_NAME} PRIVATE BUILDVER="${BUILDVER}")

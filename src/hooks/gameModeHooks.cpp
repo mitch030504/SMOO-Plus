@@ -113,10 +113,17 @@ static bool checkpointWarpHook(const void*) {
 
 void installGameModeHooks() {
     startCoinCounterHook.installAtSym<"_ZN11CoinCounter8tryStartEv">();
+#ifdef SMO_141
+    hk::hook::writeBranchLinkAtMainOffset(0x1e79dc, modeE3Hook);  // StageSceneLayout::start: play guide
+    hk::hook::writeBranchLinkAtMainOffset(0x1e78ec, modeE3Hook);  // StageSceneLayout::start: compass
+    hk::hook::writeBranchLinkAtMainOffset(0x1e7f18, modeE3Hook);  // StageSceneLayout::exeEnd: compass
+    hk::hook::writeBranchLinkAtMainOffset(0x1e7f0c, playGuideEndHook);  // StageSceneLayout::exeEnd
+#else
     hk::hook::writeBranchLinkAtMainOffset(0x20cb4c, modeE3Hook);  // StageSceneLayout::start: play guide
     hk::hook::writeBranchLinkAtMainOffset(0x20ca5c, modeE3Hook);  // StageSceneLayout::start: compass
     hk::hook::writeBranchLinkAtMainOffset(0x20d160, modeE3Hook);  // StageSceneLayout::exeEnd: compass
     hk::hook::writeBranchLinkAtMainOffset(0x20d154, playGuideEndHook);  // StageSceneLayout::exeEnd
+#endif
 
     hk::hook::replace(snapShotModeHook)
         .installAtSym<"_ZN2rs21isTriggerSnapShotModeEPKN2al18IUseSceneObjHolderE">();

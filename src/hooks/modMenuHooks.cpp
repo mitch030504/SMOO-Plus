@@ -76,8 +76,12 @@ HkTrampoline shadowHook = [](TrampolineStatic(), void* a) -> void {
 };
 
 void installModMenuHooks() {
-    // increase nerve state count to 5
+    // room for one more nerve state than the game has
+#ifdef SMO_141
+    hk::hook::a64::assemble<"mov w2, #6">().installAtSym<"R_ZN24StageSceneStatePauseMenuNrvStateCount">();
+#else
     hk::hook::a64::assemble<"mov w2, #5">().installAtSym<"R_ZN24StageSceneStatePauseMenuNrvStateCount">();
+#endif
 
     // inits options nerve state and server config state
     initNerveStateHook.installAtSym<"R_ZN24StageSceneStatePauseMenuC1">();
@@ -88,8 +92,13 @@ void installModMenuHooks() {
     // Onine Indicator
     pauseMenuWaitHook.installAtSym<"_ZN24StageSceneStatePauseMenu7exeWaitEv">();
 
+#ifdef SMO_141
+    // Entry 2 is the guide for the VR goggles here, and Action Guide stays
+    overrideHelpFadeNerve.installAtSym<"R_ZN24StageSceneStatePauseMenuExeGuideLabo">();
+#else
     // Override Action Guide Button
     overrideHelpFadeNerve.installAtSym<"_ZN24StageSceneStatePauseMenu17exeFadeBeforeHelpEv">();
+#endif
 
     // fix stupid crash
     shadowHook.installAtSym<"_ZN2al14ShadowDirector6updateEv">();

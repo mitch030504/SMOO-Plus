@@ -113,6 +113,9 @@ public:
     StageSceneStateSkipDemo* mStateSkipDemo = nullptr;
     StageSceneStateCheckpointWarp* mStateCheckpointWarp = nullptr;
     StageSceneStateCarryMeat* mStateCarryMeat = nullptr;
+#ifdef SMO_141
+    void* _141_1a8[2] = {};
+#endif
     StageSceneStateTimeBalloon* mStateTimeBalloon = nullptr;
     StageSceneStateTitleLogo* mStateTitleLogo = nullptr;
     StageSceneStateMiss* mStateMiss = nullptr;
@@ -157,6 +160,9 @@ public:
     al::DeriveActorGroup<ShoppingWatcher>* mShoppingWatcherGroup = nullptr;
     CollectionList* mCollectionList = nullptr;
     KoopaLv1* mKoopaLv1 = nullptr;
+#ifdef SMO_141
+    void* _141_3a8 = nullptr;
+#endif
     TimeBalloonNpc* mTimeBalloonNpc = nullptr;
     ProjectItemDirector* mProjectItemDirector = nullptr;
     Pyramid* mPyramid = nullptr;
@@ -172,6 +178,9 @@ public:
     TimeBalloonDirector* mTimeBalloonDirector = nullptr;
     TimeBalloonSequenceInfo* mTimeBalloonSequenceInfo = nullptr;
     void* _408 = nullptr;
+#ifdef SMO_141
+    void* _141_428[2] = {};
+#endif
     al::CameraTicket* mCheckpointWarpArriveCamera = nullptr;
     sead::Vector3f mCheckpointWarpTargetPos = {0.0f, 0.0f, 0.0f};
     sead::Vector3f mCheckpointWarpParabolicPathPos = {0.0f, 0.0f, 0.0f};
@@ -190,6 +199,9 @@ public:
     bool _494 = false;
     bool mIsUpdateKitAndGraphics = false;
     bool _496 = false;
+#ifdef SMO_141
+    void* _141_4c0 = nullptr;
+#endif
     NpcEventDirector* mNpcEventDirector = nullptr;
     al::ChromakeyDrawer* mChromakeyDrawer = nullptr;
     al::HtmlViewer* mHtmlViewer = nullptr;
@@ -255,3 +267,8 @@ ProjectDemoDirector* getDemoDirector(const al::Scene*);
 Shine* getDemoShineActor(const al::Scene*);
 bool isExistDemoShine(const al::Scene*);
 }  // namespace rs
+
+#ifdef SMO_141
+static_assert(offsetof(StageScene, stageSceneLayout) == 0x308);
+static_assert(offsetof(StageScene, mCheckpointWarpArriveCamera) == 0x438);
+#endif

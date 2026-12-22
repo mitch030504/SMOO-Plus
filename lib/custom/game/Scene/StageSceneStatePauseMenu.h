@@ -86,6 +86,9 @@ public:
     int field_0x5c;
     StageSceneStateStartSeparatePlay* mStateStartSeperatePlay;
     StageSceneStateEndSeparatePlay* mStateEndSeperatePlay;
+#ifdef SMO_141
+    void* _141_70;
+#endif
     StageSceneStateOption* mStateOption;
     al::LiveActor* mMarioHigh;
     unsigned char field_0x80[0x27];

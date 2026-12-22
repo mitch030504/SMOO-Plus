@@ -112,6 +112,9 @@ void SaveManager::write() {
             writer.addBool("IsUseOpenListAdditionalButton", mConfig.mIsUseOpenListAdditionalButton);
             writer.addBool("IsPadRumble", mConfig.mIsValidPadRumble);
             writer.addInt("PadRumbleLevel", mConfig.mPadRumbleLevel);
+#ifdef SMO_141
+            writer.addBool("BalloonNotice", mConfig.mIsBalloonNotice);
+#endif
             writer.pop();
         }
         writer.pop();
@@ -254,6 +257,9 @@ void SaveManager::readSettings(GameConfigData* config) {
                             "IsUseOpenListAdditionalButton");
         al::tryGetByamlBool(&config->mIsValidPadRumble, gameIter, "IsPadRumble");
         al::tryGetByamlS32(&config->mPadRumbleLevel, gameIter, "PadRumbleLevel");
+#ifdef SMO_141
+        al::tryGetByamlBool(&config->mIsBalloonNotice, gameIter, "BalloonNotice");
+#endif
     }
 
     // gHeap->free(data.buffer);

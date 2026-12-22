@@ -39,8 +39,10 @@ void installQolHooks() {
         "_ZN2al19listenStageSwitchOnEPNS_15IUseStageSwitchEPKcRKNS_11FunctorBaseE">();  // all except metro
     hk::hook::writeBranchLinkAtSym<"R_metroCostumeDoor">(unlockCostumeDoorMetroHook);   // metro
 
+#ifndef SMO_141  // (folded into its callers in 1.4.1)
     // Disable Action Guide / HtmlViewer
     hk::hook::trampoline([] {}).installAtSym<"_ZN2rs21requestShowHtmlViewerEPKN2al18IUseSceneObjHolderE">();
+#endif
 
     // disables AppearSwitchTimer's camera switch
     disableAppearSwitchCameraHook.installAtSym<"R_ZN17AppearSwitchTimer4init">();

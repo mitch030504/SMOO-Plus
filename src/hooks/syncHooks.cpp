@@ -20,6 +20,20 @@ HkTrampoline registerShineToListHook = [](TrampolineStatic(), Shine* shine) -> v
     }
 };
 
+#ifdef SMO_141
+// (1.4.1 has no function of its own for the registering: both coins do it in their init)
+HkTrampoline registerCoinCollectToListHook = [](TrampolineStatic(), CoinCollect* coin,
+                                                const al::ActorInitInfo& info) -> void {
+    orig(coin, info);
+    Client::tryRegisterCoinCollect(coin);
+};
+
+HkTrampoline registerCoinCollect2DToListHook = [](TrampolineStatic(), CoinCollect2D* coin,
+                                                  const al::ActorInitInfo& info) -> void {
+    orig(coin, info);
+    Client::tryRegisterCoinCollect2D(coin);
+};
+#else
 HkTrampoline registerCoinCollectToListHook = [](TrampolineStatic(), void* coinCollectHolder,
                                                 CoinCollect* coin) -> void {
     orig(coinCollectHolder, coin);
@@ -31,6 +45,7 @@ HkTrampoline registerCoinCollect2DToListHook = [](TrampolineStatic(), void* coin
     orig(coinCollectHolder, coin);
     Client::tryRegisterCoinCollect2D(coin);
 };
+#endif
 
 HkTrampoline sendShinePacketHook = [](TrampolineStatic(), GameDataHolderWriter writer,
                                       ShineInfo* info) -> void {
@@ -157,10 +172,15 @@ void installSyncHooks() {
 
     // CoinCollect Syncing
     sendCoinCollectCollectPacketHook.installAtSym<"_ZN12GameDataFile14addCoinCollectEPKN2al11PlacementIdE">();
+#ifdef SMO_141
+    registerCoinCollectToListHook.installAtSym<"_ZN11CoinCollect4initERKN2al13ActorInitInfoE">();
+    registerCoinCollect2DToListHook.installAtSym<"_ZN13CoinCollect2D4initERKN2al13ActorInitInfoE">();
+#else
     registerCoinCollectToListHook
         .installAtSym<"_ZN17CoinCollectHolder19registerCoinCollectEP11CoinCollect">();
     registerCoinCollect2DToListHook
         .installAtSym<"_ZN17CoinCollectHolder21registerCoinCollect2DEP13CoinCollect2D">();
+#endif
 
     // CheckpointFlag Syncing
     sendCheckpointGetPacketHook.installAtSym<"_ZN14CheckpointFlag6exeGetEv">();

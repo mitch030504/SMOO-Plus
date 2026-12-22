@@ -9,9 +9,8 @@
 
 namespace {
 NERVE_IMPL(HakoniwaSequence, LoadStage);
-NERVE_IMPL(HakoniwaSequence, LoadWorldResourceWithBoot);
 
-NERVES_MAKE_STRUCT(HakoniwaSequence, LoadStage, LoadWorldResourceWithBoot);
+NERVES_MAKE_STRUCT(HakoniwaSequence, LoadStage);
 }  // namespace
 namespace speedboot {
 class CustomBootNerve : public al::Nerve {

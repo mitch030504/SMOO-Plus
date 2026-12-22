@@ -1,4 +1,4 @@
-SMOO-Plus for the PC recomp, @VERSION@ (game 1.0.0)
+SMOO-Plus for the PC recomp, @VERSION@ (game @GAME@)
 ===================================================
 
 Super Mario Odyssey Online for "Super Odyssey PC Recomp" (https://github.com/Simon3Sarkis/super-odyssey-pc-recomp) and its
@@ -6,7 +6,8 @@ online fork (https://github.com/mitch030504/super-odyssey-pc-recomp), on Windows
 
 Install
 - Easiest: in the app, Settings > Online > Online multiplayer. It downloads this by itself.
-- By hand: Mods > Open mods folder, and copy this whole "SMOO-Plus-recomp" folder into it.
+- By hand: Mods > Open mods folder, and copy this whole "@FOLDER@" folder into it.
+- This build is for game version @GAME@ only.
 - The app only runs builds it knows. If it says it doesn't know this one, update the app.
 
 Playing

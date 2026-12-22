@@ -1,4 +1,4 @@
-.PHONY: debug clean release file_structure release_build
+.PHONY: debug clean release file_structure release_build release_build141
 
 BUILDVER ?= recomp-1.0
 DEBUGLOG ?= 0 # defaults to enable debug logger 
@@ -18,6 +18,11 @@ debug: format
 
 release_build: clean format
 	cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPROJNAME=$(PROJNAME) -DBUILDVER=$(BUILDVER) -S . -B build && $(MAKE) -C build
+
+# (the same source for game 1.4.1, in build141/)
+release_build141: format
+	rm -rf build141
+	cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPROJNAME=$(PROJNAME) -DBUILDVER=$(BUILDVER) -DGAME_141=ON -S . -B build141 && $(MAKE) -C build141
 
 release:
 	$(MAKE) release_build
