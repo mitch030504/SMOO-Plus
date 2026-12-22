@@ -1,5 +1,7 @@
 #include "server/Client.hpp"
 
+#include "saveManager.h"
+
 #include "hk/diag/diag.h"
 
 #include "nn/account.h"
@@ -132,6 +134,9 @@ void Client::init(al::LayoutInitInfo const& initInfo, GameDataHolderAccessor hol
     }
 
     mHolder = holder;
+
+    if (mServerIP.isEmpty())  // (a new player: no save yet, so nothing has read the settings)
+        SaveManager::instance()->readServerChoice();
 
     startThread();
 

@@ -263,23 +263,16 @@ bool FreezeTagMode::trySetPostProcessingType(FreezePostProcessingType type) {
     if (ppIdx == curIdx)
         return false;
 
-    if (type == FreezePostProcessingType::PPDISABLED) {
-        while (curIdx != ppIdx) {
-            al::incrementPostProcessingFilterPreset(mCurScene);
-            curIdx = (curIdx + 1) % 18;
-        }
+    // Ask the game each time: the number of filters depends on its version
+    for (s32 i = 0; i < 64 && al::getPostProcessingFilterPresetId(mCurScene) != ppIdx; i++)
+        al::incrementPostProcessingFilterPreset(mCurScene);
 
+    if (type == FreezePostProcessingType::PPDISABLED) {
         al::invalidatePostProcessingFilter(mCurScene);
         return true;  // Disabled current post processing mode
     }
 
-    while (curIdx != ppIdx) {
-        al::incrementPostProcessingFilterPreset(mCurScene);
-        curIdx = (curIdx + 1) % 18;
-    }
-
     al::validatePostProcessingFilter(mCurScene);
-
 
     return true;  // Set post processing mode to on at desired index
 }

@@ -33,6 +33,7 @@ void FreezeTagMode::init(const GameModeInitInfo& info) {
         mInfo->mIsPlayerRunner = true;
     mIsEndgameActive = false;
     mRecoveryEventFrames = 0;
+    mFilterWarmUpFrames = 0;
     mInfo->mIsPlayerFreeze = FreezeState::ALIVE;
     mInfo->mRunnerPlayers.clear();
     mInfo->mChaserPlayers.clear();
@@ -67,6 +68,15 @@ void FreezeTagMode::begin() {
     sendState();
 
     mCurScene->stageSceneLayout->end();
+
+    // The recomp builds the filter's shader when it is first drawn, which can take half a minute with a black picture.
+    // Two frames of it now, and it is ready by the time someone is frozen.
+    static bool sIsFilterUsed = false;
+    if (!sIsFilterUsed) {
+        sIsFilterUsed = true;
+        mFilterWarmUpFrames = 2;
+        trySetPostProcessingType(FreezePostProcessingType::PPFROZEN);
+    }
 }
 
 void FreezeTagMode::end() {
@@ -76,6 +86,11 @@ void FreezeTagMode::end() {
     mIsScoreEventsValid = false;
 
     mCurScene->stageSceneLayout->start();
+
+    if (mFilterWarmUpFrames) {
+        mFilterWarmUpFrames = 0;
+        trySetPostProcessingType(FreezePostProcessingType::PPDISABLED);
+    }
 
     if (!GameModeManager::instance()->isPaused()) {
         if (mInfo->mIsPlayerFreeze)
@@ -210,6 +225,9 @@ void FreezeTagMode::update() {
     } else {
         thawIceBlock();
     }
+
+    if (mFilterWarmUpFrames && --mFilterWarmUpFrames == 0 && !mInfo->mIsPlayerFreeze)
+        trySetPostProcessingType(FreezePostProcessingType::PPDISABLED);
 
     updateInput();
 

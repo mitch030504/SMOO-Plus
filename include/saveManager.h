@@ -23,11 +23,11 @@ public:
 
     void startThread(GameConfigData* config);
     void write();
+    void readServerChoice();
     void read(GameConfigData* config);
 
 private:
     void readSettings(GameConfigData* config);
-    void readServerChoice();
 
 public:
     al::AsyncFunctorThread mThread;

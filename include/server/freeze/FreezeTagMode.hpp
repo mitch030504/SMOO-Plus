@@ -92,6 +92,7 @@ private:
 
     // Recovery event info
     int mRecoveryEventFrames = 0;
+    int mFilterWarmUpFrames = 0;
     static constexpr int mRecoveryEventLength = 60;  // Length of recovery event in frames
     sead::Vector3f mRecoverySafetyPoint = sead::Vector3f::zero;
 
